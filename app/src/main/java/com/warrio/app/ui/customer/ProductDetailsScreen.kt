@@ -19,6 +19,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import java.text.DateFormat
+import java.util.Date
 import com.warrio.app.ui.claim.WarrantyClaimUiModel
 import com.warrio.app.ui.document.DocumentAttachmentUiModel
 
@@ -114,6 +116,11 @@ private fun ProductDetails(
                             text = claim.status.displayName,
                             fontWeight = FontWeight.Medium,
                             color = MaterialTheme.colorScheme.primary,
+                        )
+                        Text(
+                            text = "Submitted ${DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(claim.submittedAtEpochMillis))}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Text(claim.description)
                     }
