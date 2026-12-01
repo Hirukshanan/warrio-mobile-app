@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
@@ -16,31 +18,19 @@ import androidx.compose.ui.unit.dp
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
-import java.util.concurrent.TimeUnit
+import java.util.TimeZone
 
 @Composable
 fun DashboardScreen(
     products: List<WalletProductUiModel>,
     onOpenWallet: () -> Unit,
 ) {
-    val today = Calendar.getInstance().apply {
-        set(Calendar.HOUR_OF_DAY, 0)
-        set(Calendar.MINUTE, 0)
-        set(Calendar.SECOND, 0)
-        set(Calendar.MILLISECOND, 0)
-    }.timeInMillis
     val upcomingExpiries = products.mapNotNull { product ->
-        runCatching {
-            val purchaseDate = SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).apply {
-                isLenient = false
-            }.parse(product.purchaseDate) ?: return@runCatching null
-            val expiry = Calendar.getInstance().apply {
-                time = purchaseDate
-                add(Calendar.MONTH, product.warrantyMonths)
-            }.timeInMillis
-            val daysLeft = TimeUnit.MILLISECONDS.toDays(expiry - today)
-            if (daysLeft in 0L..30L) product to daysLeft else null
-        }.getOrNull()
+        val daysLeft = warrantyDaysUntilExpiry(
+            purchaseDate = product.purchaseDate,
+            warrantyMonths = product.warrantyMonths,
+        )
+        if (daysLeft != null && daysLeft in 0L..30L) product to daysLeft else null
     }.sortedBy { it.second }
     CustomerScaffold(
         selectedTab = CustomerTab.DASHBOARD,
@@ -52,6 +42,7 @@ fun DashboardScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
+                .verticalScroll(rememberScrollState())
                 .padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
@@ -124,6 +115,32 @@ fun DashboardScreen(
         }
     }
 }
+
+internal fun warrantyDaysUntilExpiry(
+    purchaseDate: String,
+    warrantyMonths: Int,
+    todayMillis: Long = System.currentTimeMillis(),
+): Long? = runCatching {
+    val purchase = SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).apply {
+        isLenient = false
+    }.parse(purchaseDate) ?: return@runCatching null
+    val expiry = Calendar.getInstance().apply {
+        time = purchase
+        add(Calendar.MONTH, warrantyMonths)
+    }
+    val today = Calendar.getInstance().apply { timeInMillis = todayMillis }
+    calendarDayOrdinal(expiry) - calendarDayOrdinal(today)
+}.getOrNull()
+
+private fun calendarDayOrdinal(calendar: Calendar): Long {
+    val utcDay = Calendar.getInstance(TimeZone.getTimeZone("UTC"), Locale.ROOT).apply {
+        clear()
+        set(calendar.get(Calendar.YEAR), calendar.get(Calendar.MONTH), calendar.get(Calendar.DAY_OF_MONTH))
+    }
+    return utcDay.timeInMillis / MILLIS_PER_DAY
+}
+
+private const val MILLIS_PER_DAY = 24L * 60L * 60L * 1000L
 
 @Composable
 private fun DashboardSummaryCard(

@@ -17,6 +17,7 @@ import androidx.navigation.compose.dialog
 import androidx.navigation.compose.rememberNavController
 import com.warrio.app.ui.auth.LoginRoute
 import com.warrio.app.ui.auth.RegistrationRoute
+import com.warrio.app.auth.AuthSession
 import com.warrio.app.ui.claim.ClaimSubmissionScreen
 import com.warrio.app.ui.claim.WarrantyClaimUiModel
 import com.warrio.app.ui.claim.addClaimToProduct
@@ -38,60 +39,29 @@ fun WarrioApp(
     navController: NavHostController = rememberNavController(),
 ) {
     val appContext = LocalContext.current.applicationContext
-    val claimPreferences = remember {
-        appContext.getSharedPreferences("warrio_claims", android.content.Context.MODE_PRIVATE)
-    }
-    val productPreferences = remember {
-        appContext.getSharedPreferences("warrio_products", android.content.Context.MODE_PRIVATE)
-    }
-    val walletProducts = remember {
-        mutableStateListOf<WalletProductUiModel>().apply {
-            val savedProducts = runCatching {
-                JSONArray(productPreferences.getString("products", "[]")).let { array ->
-                    (0 until array.length()).mapNotNull { index ->
-                        val item = array.optJSONObject(index) ?: return@mapNotNull null
-                        val name = item.optString("name")
-                        if (name.isBlank()) return@mapNotNull null
-                        WalletProductUiModel(
-                            id = item.optString("id").ifBlank { java.util.UUID.randomUUID().toString() },
-                            name = name,
-                            brand = item.optString("brand"),
-                            modelNumber = item.optString("modelNumber"),
-                            serialNumber = item.optString("serialNumber"),
-                            purchaseDate = item.optString("purchaseDate"),
-                            warrantyMonths = item.optInt("warrantyMonths"),
-                        )
-                    }
-                }
-            }.getOrDefault(emptyList())
-            addAll(savedProducts)
-        }
-    }
+    var activeAccountId by remember { mutableStateOf<String?>(null) }
+    val walletProducts = remember { mutableStateListOf<WalletProductUiModel>() }
     val productDocuments = remember {
         mutableStateMapOf<String, List<DocumentAttachmentUiModel>>()
     }
     val productClaims = remember {
-        mutableStateMapOf<String, List<WarrantyClaimUiModel>>().apply {
-            val savedClaims = runCatching {
-                JSONArray(claimPreferences.getString("claims", "[]")).let { array ->
-                    (0 until array.length()).mapNotNull { index ->
-                        val item = array.optJSONObject(index) ?: return@mapNotNull null
-                        WarrantyClaimUiModel(
-                            id = item.optString("id"),
-                            productId = item.optString("productId"),
-                            description = item.optString("description"),
-                            status = runCatching {
-                                com.warrio.app.ui.claim.WarrantyClaimStatus.valueOf(item.optString("status"))
-                            }.getOrDefault(com.warrio.app.ui.claim.WarrantyClaimStatus.SUBMITTED),
-                            submittedAtEpochMillis = item.optLong("submittedAtEpochMillis"),
-                        )
-                    }
-                }
-            }.getOrDefault(emptyList())
-            savedClaims.groupBy { it.productId }.forEach { (productId, claims) -> put(productId, claims) }
-        }
+        mutableStateMapOf<String, List<WarrantyClaimUiModel>>()
     }
     var selectedProduct by remember { mutableStateOf<WalletProductUiModel?>(null) }
+
+    fun preferencesFor(accountId: String) = appContext.getSharedPreferences(
+        accountPreferencesFileName(accountId),
+        android.content.Context.MODE_PRIVATE,
+    )
+
+    fun activateAccount(session: AuthSession) {
+        activeAccountId = session.userId
+        selectedProduct = null
+        walletProducts.clear()
+        walletProducts.addAll(loadProducts(preferencesFor(session.userId)))
+        productClaims.clear()
+        productClaims.putAll(loadClaims(preferencesFor(session.userId)))
+    }
 
     NavHost(
         navController = navController,
@@ -99,7 +69,10 @@ fun WarrioApp(
     ) {
         composable(WarrioDestination.Login.route) {
             LoginRoute(
-                onAuthenticated = { navController.openDashboard() },
+                onAuthenticated = { session ->
+                    activateAccount(session)
+                    navController.openDashboard()
+                },
                 onOpenRegistration = {
                     navController.navigate(WarrioDestination.Register.route)
                 },
@@ -107,7 +80,10 @@ fun WarrioApp(
         }
         composable(WarrioDestination.Register.route) {
             RegistrationRoute(
-                onAuthenticated = { navController.openDashboard() },
+                onAuthenticated = { session ->
+                    activateAccount(session)
+                    navController.openDashboard()
+                },
                 onOpenLogin = { navController.popBackStack() },
             )
         }
@@ -151,9 +127,11 @@ fun WarrioApp(
                 onBack = { navController.popBackStack() },
                 onProductCreated = { product ->
                     walletProducts.add(product)
-                    productPreferences.edit()
-                        .putString("products", walletProducts.toJson().toString())
-                        .apply()
+                    activeAccountId?.let { accountId ->
+                        preferencesFor(accountId).edit()
+                            .putString("products", walletProducts.toJson().toString())
+                            .apply()
+                    }
                     navController.popBackStack()
                 },
             )
@@ -181,9 +159,11 @@ fun WarrioApp(
                 onBack = { navController.popBackStack() },
                 onProductCreated = { product ->
                     walletProducts.add(product)
-                    productPreferences.edit()
-                        .putString("products", walletProducts.toJson().toString())
-                        .apply()
+                    activeAccountId?.let { accountId ->
+                        preferencesFor(accountId).edit()
+                            .putString("products", walletProducts.toJson().toString())
+                            .apply()
+                    }
                     navController.popBackStack(WarrioDestination.Wallet.route, inclusive = false)
                 },
                 viewModel = viewModel(viewModelStoreOwner = receiptEntry),
@@ -238,13 +218,18 @@ fun WarrioApp(
                             })
                         }
                     }
-                    claimPreferences.edit().putString("claims", saved.toString()).apply()
+                    activeAccountId?.let { accountId ->
+                        preferencesFor(accountId).edit().putString("claims", saved.toString()).apply()
+                    }
                     navController.popBackStack()
                 },
             )
         }
     }
 }
+
+internal fun accountPreferencesFileName(accountId: String): String =
+    "warrio_account_$accountId"
 
 private fun List<WalletProductUiModel>.toJson(): JSONArray = JSONArray().apply {
     forEach { product ->
@@ -259,6 +244,48 @@ private fun List<WalletProductUiModel>.toJson(): JSONArray = JSONArray().apply {
         })
     }
 }
+
+private fun loadProducts(
+    preferences: android.content.SharedPreferences,
+): List<WalletProductUiModel> = runCatching {
+    JSONArray(preferences.getString("products", "[]")).let { array ->
+        (0 until array.length()).mapNotNull { index ->
+            val item = array.optJSONObject(index) ?: return@mapNotNull null
+            val name = item.optString("name")
+            if (name.isBlank()) return@mapNotNull null
+            WalletProductUiModel(
+                id = item.optString("id").ifBlank { java.util.UUID.randomUUID().toString() },
+                name = name,
+                brand = item.optString("brand"),
+                modelNumber = item.optString("modelNumber"),
+                serialNumber = item.optString("serialNumber"),
+                purchaseDate = item.optString("purchaseDate"),
+                warrantyMonths = item.optInt("warrantyMonths"),
+            )
+        }
+    }
+}.getOrDefault(emptyList())
+
+private fun loadClaims(
+    preferences: android.content.SharedPreferences,
+): Map<String, List<WarrantyClaimUiModel>> = runCatching {
+    JSONArray(preferences.getString("claims", "[]")).let { array ->
+        (0 until array.length()).mapNotNull { index ->
+            val item = array.optJSONObject(index) ?: return@mapNotNull null
+            val productId = item.optString("productId")
+            if (productId.isBlank()) return@mapNotNull null
+            WarrantyClaimUiModel(
+                id = item.optString("id").ifBlank { java.util.UUID.randomUUID().toString() },
+                productId = productId,
+                description = item.optString("description"),
+                status = runCatching {
+                    com.warrio.app.ui.claim.WarrantyClaimStatus.valueOf(item.optString("status"))
+                }.getOrDefault(com.warrio.app.ui.claim.WarrantyClaimStatus.SUBMITTED),
+                submittedAtEpochMillis = item.optLong("submittedAtEpochMillis", System.currentTimeMillis()),
+            )
+        }.groupBy { it.productId }
+    }
+}.getOrDefault(emptyMap())
 
 internal fun attachDocumentToProduct(
     productDocuments: MutableMap<String, List<DocumentAttachmentUiModel>>,
