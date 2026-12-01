@@ -23,6 +23,8 @@ import java.util.TimeZone
 @Composable
 fun DashboardScreen(
     products: List<WalletProductUiModel>,
+    notificationsAllowed: Boolean,
+    onEnableNotifications: () -> Unit,
     onOpenWallet: () -> Unit,
 ) {
     val upcomingExpiries = products.mapNotNull { product ->
@@ -89,6 +91,11 @@ fun DashboardScreen(
                                 text = "${product.name} — expires in $daysLeft ${if (daysLeft == 1L) "day" else "days"}",
                                 style = MaterialTheme.typography.bodyMedium,
                             )
+                        }
+                    }
+                    if (products.isNotEmpty() && !notificationsAllowed) {
+                        Button(onClick = onEnableNotifications) {
+                            Text("Enable warranty notifications")
                         }
                     }
                 }

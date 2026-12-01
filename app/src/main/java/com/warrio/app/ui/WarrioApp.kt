@@ -1,5 +1,10 @@
 package com.warrio.app.ui
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.getValue
@@ -40,6 +45,12 @@ fun WarrioApp(
 ) {
     val appContext = LocalContext.current.applicationContext
     var activeAccountId by remember { mutableStateOf<String?>(null) }
+    var notificationsAllowed by remember {
+        mutableStateOf(
+            Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+                appContext.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED,
+        )
+    }
     val walletProducts = remember { mutableStateListOf<WalletProductUiModel>() }
     val productDocuments = remember {
         mutableStateMapOf<String, List<DocumentAttachmentUiModel>>()
@@ -48,6 +59,13 @@ fun WarrioApp(
         mutableStateMapOf<String, List<WarrantyClaimUiModel>>()
     }
     var selectedProduct by remember { mutableStateOf<WalletProductUiModel?>(null) }
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        notificationsAllowed = granted
+        if (granted) walletProducts.forEach { WarrantyReminderScheduler.schedule(appContext, it) }
+    }
 
     fun preferencesFor(accountId: String) = appContext.getSharedPreferences(
         accountPreferencesFileName(accountId),
@@ -59,6 +77,7 @@ fun WarrioApp(
         selectedProduct = null
         walletProducts.clear()
         walletProducts.addAll(loadProducts(preferencesFor(session.userId)))
+        walletProducts.forEach { WarrantyReminderScheduler.schedule(appContext, it) }
         productClaims.clear()
         productClaims.putAll(loadClaims(preferencesFor(session.userId)))
     }
@@ -90,6 +109,15 @@ fun WarrioApp(
         composable(WarrioDestination.Dashboard.route) {
             DashboardScreen(
                 products = walletProducts,
+                notificationsAllowed = notificationsAllowed,
+                onEnableNotifications = {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    } else {
+                        notificationsAllowed = true
+                        walletProducts.forEach { WarrantyReminderScheduler.schedule(appContext, it) }
+                    }
+                },
                 onOpenWallet = {
                     navController.navigate(WarrioDestination.Wallet.route) {
                         launchSingleTop = true
@@ -127,6 +155,7 @@ fun WarrioApp(
                 onBack = { navController.popBackStack() },
                 onProductCreated = { product ->
                     walletProducts.add(product)
+                    WarrantyReminderScheduler.schedule(appContext, product)
                     activeAccountId?.let { accountId ->
                         preferencesFor(accountId).edit()
                             .putString("products", walletProducts.toJson().toString())
@@ -159,6 +188,7 @@ fun WarrioApp(
                 onBack = { navController.popBackStack() },
                 onProductCreated = { product ->
                     walletProducts.add(product)
+                    WarrantyReminderScheduler.schedule(appContext, product)
                     activeAccountId?.let { accountId ->
                         preferencesFor(accountId).edit()
                             .putString("products", walletProducts.toJson().toString())
