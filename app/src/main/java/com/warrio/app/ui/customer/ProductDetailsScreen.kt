@@ -190,7 +190,7 @@ private fun ProductDetails(
     }
 
     Text(
-        text = "Development mode: this product is available only for the current app session.",
+        text = "Saved locally on this device. Product data is not cloud-synced.",
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )

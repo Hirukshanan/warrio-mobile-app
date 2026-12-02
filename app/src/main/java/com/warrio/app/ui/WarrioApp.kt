@@ -74,6 +74,7 @@ fun WarrioApp(
 
     fun activateAccount(session: AuthSession) {
         activeAccountId = session.userId
+        registerAccountForReminderRestore(appContext, session.userId)
         selectedProduct = null
         walletProducts.clear()
         walletProducts.addAll(loadProducts(preferencesFor(session.userId)))
@@ -261,6 +262,13 @@ fun WarrioApp(
 internal fun accountPreferencesFileName(accountId: String): String =
     "warrio_account_$accountId"
 
+internal fun registerAccountForReminderRestore(context: android.content.Context, accountId: String) {
+    val preferences = context.getSharedPreferences("warrio_accounts", android.content.Context.MODE_PRIVATE)
+    val accountIds = preferences.getStringSet("account_ids", emptySet()).orEmpty().toMutableSet()
+    accountIds += accountId
+    preferences.edit().putStringSet("account_ids", accountIds).apply()
+}
+
 private fun List<WalletProductUiModel>.toJson(): JSONArray = JSONArray().apply {
     forEach { product ->
         put(JSONObject().apply {
@@ -275,7 +283,7 @@ private fun List<WalletProductUiModel>.toJson(): JSONArray = JSONArray().apply {
     }
 }
 
-private fun loadProducts(
+internal fun loadProducts(
     preferences: android.content.SharedPreferences,
 ): List<WalletProductUiModel> = runCatching {
     JSONArray(preferences.getString("products", "[]")).let { array ->
