@@ -5,14 +5,22 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
@@ -44,7 +52,9 @@ fun WarrioApp(
     navController: NavHostController = rememberNavController(),
 ) {
     val appContext = LocalContext.current.applicationContext
-    var activeAccountId by remember { mutableStateOf<String?>(null) }
+    var activeAccountId by rememberSaveable { mutableStateOf<String?>(null) }
+    var accountDataLoaded by remember { mutableStateOf(false) }
+    var accountLoadRequest by remember { mutableIntStateOf(0) }
     var notificationsAllowed by remember {
         mutableStateOf(
             Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
@@ -72,6 +82,19 @@ fun WarrioApp(
         android.content.Context.MODE_PRIVATE,
     )
 
+    LaunchedEffect(activeAccountId, accountLoadRequest) {
+        val accountId = activeAccountId ?: return@LaunchedEffect
+        accountDataLoaded = false
+        val accountPreferences = preferencesFor(accountId)
+        val restoredProducts = loadProducts(accountPreferences)
+        walletProducts.clear()
+        walletProducts.addAll(restoredProducts)
+        restoredProducts.forEach { WarrantyReminderScheduler.schedule(appContext, it) }
+        productClaims.clear()
+        productClaims.putAll(loadClaims(accountPreferences))
+        accountDataLoaded = true
+    }
+
     fun activateAccount(session: AuthSession) {
         val reminderPreferences = appContext.getSharedPreferences(
             REMINDER_ACCOUNT_PREFERENCES,
@@ -84,16 +107,22 @@ fun WarrioApp(
             }
         }
         reminderPreferences.edit().putString(ACTIVE_REMINDER_ACCOUNT_ID, session.userId).apply()
+        accountDataLoaded = false
+        accountLoadRequest += 1
         activeAccountId = session.userId
         selectedProduct = null
         walletProducts.clear()
-        walletProducts.addAll(loadProducts(preferencesFor(session.userId)))
-        walletProducts.forEach { WarrantyReminderScheduler.schedule(appContext, it) }
         productClaims.clear()
-        productClaims.putAll(loadClaims(preferencesFor(session.userId)))
     }
 
-    NavHost(
+    if (shouldShowAccountRestoreLoading(activeAccountId, accountDataLoaded)) {
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center,
+        ) {
+            CircularProgressIndicator()
+        }
+    } else NavHost(
         navController = navController,
         startDestination = WarrioDestination.Login.route,
     ) {
@@ -277,6 +306,11 @@ internal const val ACTIVE_REMINDER_ACCOUNT_ID = "active_account_id"
 
 internal fun accountIdsToRestoreAfterBoot(activeAccountId: String?): Set<String> =
     activeAccountId?.takeIf { it.isNotBlank() }?.let { setOf(it) }.orEmpty()
+
+internal fun shouldShowAccountRestoreLoading(
+    activeAccountId: String?,
+    accountDataLoaded: Boolean,
+): Boolean = activeAccountId != null && !accountDataLoaded
 
 private fun List<WalletProductUiModel>.toJson(): JSONArray = JSONArray().apply {
     forEach { product ->
