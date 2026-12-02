@@ -2,8 +2,8 @@
 <resources>
     <string name="app_name">Warrio</string>
     <string name="warranty_reminder_channel">Warranty reminders</string>
-    <string name="warranty_expiry_title">Warranty ending soon</string>
-    <string name="warranty_expiry_message">%1$s warranty expires on %2$s.</string>
+    <string name="warranty_expiry_title">Warranty reminder</string>
+    <string name="warranty_expiry_message">A warranty is nearing its expiry date. Open Warrio for details.</string>
     <string name="enable_warranty_notifications">Enable warranty notifications</string>
 </resources>
 

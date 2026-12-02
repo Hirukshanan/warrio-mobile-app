@@ -16,9 +16,7 @@ class WarrantyExpiryReceiver : BroadcastReceiver() {
             context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) return
 
-        val productId = intent.getStringExtra(EXTRA_PRODUCT_ID) ?: return
-        val productName = intent.getStringExtra(EXTRA_PRODUCT_NAME) ?: "Your product"
-        val expiryDate = intent.getStringExtra(EXTRA_EXPIRY_DATE) ?: return
+        val productId = intent.getStringExtra(EXTRA_PRODUCT_ID)?.takeIf(String::isNotBlank) ?: return
         val manager = NotificationManagerCompat.from(context)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             manager.createNotificationChannel(
@@ -32,10 +30,10 @@ class WarrantyExpiryReceiver : BroadcastReceiver() {
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_dialog_info)
             .setContentTitle(context.getString(R.string.warranty_expiry_title))
-            .setContentText(context.getString(R.string.warranty_expiry_message, productName, expiryDate))
+            .setContentText(context.getString(R.string.warranty_expiry_message))
             .setStyle(
                 NotificationCompat.BigTextStyle()
-                    .bigText(context.getString(R.string.warranty_expiry_message, productName, expiryDate)),
+                    .bigText(context.getString(R.string.warranty_expiry_message)),
             )
             .setAutoCancel(true)
             .build()
@@ -44,8 +42,6 @@ class WarrantyExpiryReceiver : BroadcastReceiver() {
 
     companion object {
         const val EXTRA_PRODUCT_ID = "warranty_product_id"
-        const val EXTRA_PRODUCT_NAME = "warranty_product_name"
-        const val EXTRA_EXPIRY_DATE = "warranty_expiry_date"
         private const val CHANNEL_ID = "warranty_expiry"
     }
 }

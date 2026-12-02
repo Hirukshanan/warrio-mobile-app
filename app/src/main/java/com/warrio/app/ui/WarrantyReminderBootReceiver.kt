@@ -9,11 +9,11 @@ class WarrantyReminderBootReceiver : BroadcastReceiver() {
         if (intent.action != Intent.ACTION_BOOT_COMPLETED) return
 
         val accountPreferences = context.getSharedPreferences(
-            "warrio_accounts",
+            REMINDER_ACCOUNT_PREFERENCES,
             Context.MODE_PRIVATE,
         )
-        val accountIds = accountPreferences.getStringSet("account_ids", emptySet()).orEmpty()
-        accountIds.forEach { accountId ->
+        val activeAccountId = accountPreferences.getString(ACTIVE_REMINDER_ACCOUNT_ID, null)
+        accountIdsToRestoreAfterBoot(activeAccountId).forEach { accountId ->
             val productPreferences = context.getSharedPreferences(
                 accountPreferencesFileName(accountId),
                 Context.MODE_PRIVATE,

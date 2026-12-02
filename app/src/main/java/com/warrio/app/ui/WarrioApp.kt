@@ -73,8 +73,18 @@ fun WarrioApp(
     )
 
     fun activateAccount(session: AuthSession) {
+        val reminderPreferences = appContext.getSharedPreferences(
+            REMINDER_ACCOUNT_PREFERENCES,
+            android.content.Context.MODE_PRIVATE,
+        )
+        val previousAccountId = reminderPreferences.getString(ACTIVE_REMINDER_ACCOUNT_ID, null)
+        if (previousAccountId != null && previousAccountId != session.userId) {
+            loadProducts(preferencesFor(previousAccountId)).forEach { product ->
+                WarrantyReminderScheduler.cancel(appContext, product.id)
+            }
+        }
+        reminderPreferences.edit().putString(ACTIVE_REMINDER_ACCOUNT_ID, session.userId).apply()
         activeAccountId = session.userId
-        registerAccountForReminderRestore(appContext, session.userId)
         selectedProduct = null
         walletProducts.clear()
         walletProducts.addAll(loadProducts(preferencesFor(session.userId)))
@@ -262,12 +272,11 @@ fun WarrioApp(
 internal fun accountPreferencesFileName(accountId: String): String =
     "warrio_account_$accountId"
 
-internal fun registerAccountForReminderRestore(context: android.content.Context, accountId: String) {
-    val preferences = context.getSharedPreferences("warrio_accounts", android.content.Context.MODE_PRIVATE)
-    val accountIds = preferences.getStringSet("account_ids", emptySet()).orEmpty().toMutableSet()
-    accountIds += accountId
-    preferences.edit().putStringSet("account_ids", accountIds).apply()
-}
+internal const val REMINDER_ACCOUNT_PREFERENCES = "warrio_accounts"
+internal const val ACTIVE_REMINDER_ACCOUNT_ID = "active_account_id"
+
+internal fun accountIdsToRestoreAfterBoot(activeAccountId: String?): Set<String> =
+    activeAccountId?.takeIf { it.isNotBlank() }?.let { setOf(it) }.orEmpty()
 
 private fun List<WalletProductUiModel>.toJson(): JSONArray = JSONArray().apply {
     forEach { product ->
