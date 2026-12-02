@@ -32,12 +32,13 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.warrio.app.auth.AuthMode
+import com.warrio.app.auth.AuthSession
 import com.warrio.app.auth.AuthUiState
 import com.warrio.app.auth.AuthViewModel
 
 @Composable
 fun LoginRoute(
-    onAuthenticated: () -> Unit,
+    onAuthenticated: (AuthSession) -> Unit,
     onOpenRegistration: () -> Unit,
     viewModel: AuthViewModel = viewModel(),
 ) {
@@ -53,13 +54,13 @@ fun LoginRoute(
     )
 
     LaunchedEffect(viewModel.uiState.authenticatedSession) {
-        if (viewModel.uiState.authenticatedSession != null) onAuthenticated()
+        viewModel.uiState.authenticatedSession?.let(onAuthenticated)
     }
 }
 
 @Composable
 fun RegistrationRoute(
-    onAuthenticated: () -> Unit,
+    onAuthenticated: (AuthSession) -> Unit,
     onOpenLogin: () -> Unit,
     viewModel: AuthViewModel = viewModel(),
 ) {
@@ -75,7 +76,7 @@ fun RegistrationRoute(
     )
 
     LaunchedEffect(viewModel.uiState.authenticatedSession) {
-        if (viewModel.uiState.authenticatedSession != null) onAuthenticated()
+        viewModel.uiState.authenticatedSession?.let(onAuthenticated)
     }
 }
 
