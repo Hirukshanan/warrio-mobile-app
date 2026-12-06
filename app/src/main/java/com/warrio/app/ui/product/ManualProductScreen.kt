@@ -216,7 +216,7 @@ private fun ManualProductScreen(
                 Text("Add to wallet")
             }
             Text(
-                text = "Saved locally on this device. Products are not cloud-synced.",
+                text = "Products are saved on this device and synced to your Warrio account when Firebase is configured.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

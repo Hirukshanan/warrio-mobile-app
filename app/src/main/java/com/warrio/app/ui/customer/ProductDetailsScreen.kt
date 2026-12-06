@@ -190,7 +190,7 @@ private fun ProductDetails(
     }
 
     Text(
-        text = "Saved locally on this device. Product data is not cloud-synced.",
+        text = "Product data is saved on this device and synced to your Warrio account when Firebase is configured.",
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )

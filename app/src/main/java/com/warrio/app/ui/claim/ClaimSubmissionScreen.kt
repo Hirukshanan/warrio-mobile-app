@@ -108,7 +108,7 @@ fun ClaimSubmissionScreen(
                     Text("Submit claim")
                 }
                 Text(
-                    text = "Saved locally on this device. This claim is not sent to a retailer or service provider.",
+                    text = "Saved to your account. This claim is not sent to a retailer or service provider.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

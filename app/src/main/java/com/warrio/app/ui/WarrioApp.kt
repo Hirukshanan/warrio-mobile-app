@@ -3,6 +3,7 @@ package com.warrio.app.ui
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
@@ -17,6 +18,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -28,9 +30,12 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.dialog
 import androidx.navigation.compose.rememberNavController
+import com.google.firebase.FirebaseApp
+import com.google.firebase.firestore.FirebaseFirestore
 import com.warrio.app.ui.auth.LoginRoute
 import com.warrio.app.ui.auth.RegistrationRoute
 import com.warrio.app.auth.AuthSession
+import com.warrio.app.data.FirebaseAccountDataRepository
 import com.warrio.app.ui.claim.ClaimSubmissionScreen
 import com.warrio.app.ui.claim.WarrantyClaimUiModel
 import com.warrio.app.ui.claim.addClaimToProduct
@@ -46,12 +51,20 @@ import com.warrio.app.ui.document.DocumentAttachmentUiModel
 import com.warrio.app.ui.document.DocumentUploadScreen
 import com.warrio.app.ui.product.ManualProductRoute
 import com.warrio.app.ui.product.ManualProductViewModel
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 
 @Composable
 fun WarrioApp(
     navController: NavHostController = rememberNavController(),
 ) {
     val appContext = LocalContext.current.applicationContext
+    val cloudRepository = remember(appContext) {
+        FirebaseApp.getApps(appContext).firstOrNull()?.let { app ->
+            FirebaseAccountDataRepository(FirebaseFirestore.getInstance(app))
+        }
+    }
+    val coroutineScope = rememberCoroutineScope()
     var activeAccountId by rememberSaveable { mutableStateOf<String?>(null) }
     var accountDataLoaded by remember { mutableStateOf(false) }
     var accountLoadRequest by remember { mutableIntStateOf(0) }
@@ -92,6 +105,33 @@ fun WarrioApp(
         restoredProducts.forEach { WarrantyReminderScheduler.schedule(appContext, it) }
         productClaims.clear()
         productClaims.putAll(loadClaims(accountPreferences))
+        cloudRepository?.let { repository ->
+            try {
+                val snapshot = repository.synchronize(
+                    accountId = accountId,
+                    localProducts = walletProducts.toList(),
+                    localClaims = productClaims.values.flatten(),
+                )
+                walletProducts.clear()
+                walletProducts.addAll(snapshot.products)
+                productClaims.clear()
+                productClaims.putAll(snapshot.claims.groupBy { it.productId })
+                accountPreferences.edit()
+                    .putString("products", snapshot.products.toJson().toString())
+                    .putString("claims", snapshot.claims.toClaimsJson().toString())
+                    .apply()
+                snapshot.products.forEach { WarrantyReminderScheduler.schedule(appContext, it) }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // Keep the device copy available when the network or Firebase is unavailable.
+                Toast.makeText(
+                    appContext,
+                    "Cloud sync failed. Your device copy is safe; try signing in again later.",
+                    Toast.LENGTH_LONG,
+                ).show()
+            }
+        }
         accountDataLoaded = true
     }
 
@@ -200,6 +240,24 @@ fun WarrioApp(
                         preferencesFor(accountId).edit()
                             .putString("products", walletProducts.toJson().toString())
                             .apply()
+                        cloudRepository?.let { repository ->
+                            coroutineScope.launch {
+                                runCatching {
+                                    repository.synchronize(
+                                        accountId,
+                                        walletProducts.toList(),
+                                        productClaims.values.flatten(),
+                                    )
+                                }.onFailure {
+                                    if (it is CancellationException) throw it
+                                    Toast.makeText(
+                                        appContext,
+                                        "Cloud sync failed. Your device copy is safe; try signing in again later.",
+                                        Toast.LENGTH_LONG,
+                                    ).show()
+                                }
+                            }
+                        }
                     }
                     navController.popBackStack()
                 },
@@ -233,6 +291,24 @@ fun WarrioApp(
                         preferencesFor(accountId).edit()
                             .putString("products", walletProducts.toJson().toString())
                             .apply()
+                        cloudRepository?.let { repository ->
+                            coroutineScope.launch {
+                                runCatching {
+                                    repository.synchronize(
+                                        accountId,
+                                        walletProducts.toList(),
+                                        productClaims.values.flatten(),
+                                    )
+                                }.onFailure {
+                                    if (it is CancellationException) throw it
+                                    Toast.makeText(
+                                        appContext,
+                                        "Cloud sync failed. Your device copy is safe; try signing in again later.",
+                                        Toast.LENGTH_LONG,
+                                    ).show()
+                                }
+                            }
+                        }
                     }
                     navController.popBackStack(WarrioDestination.Wallet.route, inclusive = false)
                 },
@@ -290,6 +366,24 @@ fun WarrioApp(
                     }
                     activeAccountId?.let { accountId ->
                         preferencesFor(accountId).edit().putString("claims", saved.toString()).apply()
+                        cloudRepository?.let { repository ->
+                            coroutineScope.launch {
+                                runCatching {
+                                    repository.synchronize(
+                                        accountId,
+                                        walletProducts.toList(),
+                                        allClaims,
+                                    )
+                                }.onFailure {
+                                    if (it is CancellationException) throw it
+                                    Toast.makeText(
+                                        appContext,
+                                        "Cloud sync failed. Your device copy is safe; try signing in again later.",
+                                        Toast.LENGTH_LONG,
+                                    ).show()
+                                }
+                            }
+                        }
                     }
                     navController.popBackStack()
                 },
@@ -322,6 +416,18 @@ private fun List<WalletProductUiModel>.toJson(): JSONArray = JSONArray().apply {
             put("serialNumber", product.serialNumber)
             put("purchaseDate", product.purchaseDate)
             put("warrantyMonths", product.warrantyMonths)
+        })
+    }
+}
+
+private fun List<WarrantyClaimUiModel>.toClaimsJson(): JSONArray = JSONArray().apply {
+    forEach { item ->
+        put(JSONObject().apply {
+            put("id", item.id)
+            put("productId", item.productId)
+            put("description", item.description)
+            put("status", item.status.name)
+            put("submittedAtEpochMillis", item.submittedAtEpochMillis)
         })
     }
 }

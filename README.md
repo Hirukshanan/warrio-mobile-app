@@ -12,22 +12,51 @@ claims, repairs, and after-sales service records.
 - Compile SDK: API 37
 
 The current UI includes login and registration forms, validation, a customer
-dashboard, bottom navigation, and a product wallet. Authentication uses a local
-fake repository. Products and claims persist locally on the device per account;
-they are not synchronized to a cloud service.
+dashboard, bottom navigation, and a product wallet. Email/password authentication
+uses Firebase Authentication. Products and claims are cached on the device per
+account and synchronized with that account's Cloud Firestore records.
 
 Manual product registration validates required product and warranty details
 and labels customer-entered items as `SELF_ADDED`. Product details are stored
-locally on the device for the signed-in account.
+locally for offline access and synchronized to the signed-in Firebase account.
 
 Wallet product cards open a product-details screen that shows product,
 purchase, warranty, and verification information. Optional model and serial
 values are handled explicitly when customers do not provide them.
 
 Customers can also start a warranty claim from product details, describe the
-problem, and see a locally stored `SUBMITTED` claim on that product. Claims are
-stored on the device and are not sent to a retailer, service provider, or cloud
-backend.
+problem, and see a stored `SUBMITTED` claim on that product. Claims are saved
+locally and synchronized to the signed-in Firebase account; they are not sent to
+a retailer or service provider.
+
+## Firebase setup
+
+1. Register Android app ID `com.warrio.app` in the group's Firebase project.
+2. Enable **Email/Password** under Firebase Authentication sign-in providers.
+3. Create a Cloud Firestore database and deploy the account-scoped rules below.
+4. Download the app's `google-services.json` into `app/google-services.json`.
+   This file is ignored by Git and must be shared with each developer through
+   the group's approved private channel.
+5. Sync Gradle and run the app. Without this file Firebase sign-in and cloud
+   synchronization are unavailable; existing device records are left untouched.
+
+Suggested Firestore rules for the current data layout:
+
+```text
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /users/{userId}/{collection}/{documentId} {
+      allow read, write: if request.auth != null && request.auth.uid == userId
+        && collection in ['products', 'claims'];
+    }
+  }
+}
+```
+
+The client stores data at `users/{Firebase UID}/products/{productId}` and
+`users/{Firebase UID}/claims/{claimId}`. Firestore rules enforce account
+separation; never deploy open read/write rules.
 
 ## Receipt text extraction
 
@@ -51,7 +80,7 @@ recognition. Receipt contents are not logged or sent to a project backend.
 Prefill uses clearly labelled values such as `Product:`, `Brand:`,
 `Purchase date:` (ISO format), and `Warranty: 12 months`. Ambiguous or
 unusable values are left blank. Receipt images and extracted text are not
-uploaded; product records are saved locally and are not cloud-synced.
+uploaded; product records sync as text fields to the signed-in Firebase account.
 
 Manual checks on a device:
 
@@ -85,8 +114,8 @@ Command-line verification on Windows:
 .\gradlew.bat testDebugUnitTest assembleDebug
 ```
 
-Do not commit `local.properties`, Firebase credentials, signing keys, or other
-machine-specific and sensitive files.
+Do not commit `local.properties`, `google-services.json`, Firebase credentials,
+signing keys, or other machine-specific and sensitive files.
 
 ## CI and debug delivery
 
