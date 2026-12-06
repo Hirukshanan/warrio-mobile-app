@@ -216,7 +216,7 @@ private fun ManualProductScreen(
                 Text("Add to wallet")
             }
             Text(
-                text = "Development mode: products are kept only for this app session.",
+                text = "Saved locally on this device. Products are not cloud-synced.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

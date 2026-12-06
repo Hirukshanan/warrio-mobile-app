@@ -12,22 +12,22 @@ claims, repairs, and after-sales service records.
 - Compile SDK: API 37
 
 The current UI includes login and registration forms, validation, a customer
-dashboard, bottom navigation, and an empty product-wallet state. Authentication
-uses a clearly marked local fake repository; Firebase and product persistence
-will be added as separate, tested tasks.
+dashboard, bottom navigation, and a product wallet. Authentication uses a local
+fake repository. Products and claims persist locally on the device per account;
+they are not synchronized to a cloud service.
 
-Manual product registration is available as an in-memory development flow. It
-validates required product and warranty details, labels customer-entered items
-as `SELF_ADDED`, and keeps them only for the current app session until the team
-agrees on the shared cloud product contract.
+Manual product registration validates required product and warranty details
+and labels customer-entered items as `SELF_ADDED`. Product details are stored
+locally on the device for the signed-in account.
 
 Wallet product cards open a product-details screen that shows product,
 purchase, warranty, and verification information. Optional model and serial
 values are handled explicitly when customers do not provide them.
 
 Customers can also start a warranty claim from product details, describe the
-problem, and see a session-only `SUBMITTED` claim on that product. This UI does
-not yet send claims to a retailer, service provider, or backend.
+problem, and see a locally stored `SUBMITTED` claim on that product. Claims are
+stored on the device and are not sent to a retailer, service provider, or cloud
+backend.
 
 ## Receipt text extraction
 
@@ -39,7 +39,7 @@ an empty or failed extraction also allows manual text entry. Re-extraction
 replaces any edits, as stated next to the editor. **Review product details**
 uses the edited text to suggest fields in the existing registration form.
 Review or correct the suggestions, fill in missing fields, then tap **Add to
-wallet** to save one `SELF_ADDED` product for the current app session.
+wallet** to save one `SELF_ADDED` product locally on the device.
 Changing the image clears the previous result; cancelling the picker preserves
 it. Leaving the screen cancels its UI work. Extraction results are temporary
 and reset on screen recreation; the selected image URI is restored on rotation.
@@ -50,7 +50,8 @@ at 2400 pixels to retain more text detail. Photo orientation is applied before
 recognition. Receipt contents are not logged or sent to a project backend.
 Prefill uses clearly labelled values such as `Product:`, `Brand:`,
 `Purchase date:` (ISO format), and `Warranty: 12 months`. Ambiguous or
-unusable values are left blank. Firebase persistence is a follow-up step.
+unusable values are left blank. Receipt images and extracted text are not
+uploaded; product records are saved locally and are not cloud-synced.
 
 Manual checks on a device:
 

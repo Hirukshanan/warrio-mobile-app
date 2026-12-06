@@ -34,4 +34,15 @@ class FakeAuthRepositoryTest {
             (result as AuthResult.Failure).message,
         )
     }
+
+    @Test
+    fun signInUsesStableDifferentIdsForDifferentEmails() = runBlocking {
+        val repository = FakeAuthRepository()
+        val firstSignIn = repository.signIn("one@example.com", "password123") as AuthResult.Success
+        val repeatSignIn = repository.signIn(" ONE@example.com ", "password123") as AuthResult.Success
+        val otherAccount = repository.signIn("two@example.com", "password123") as AuthResult.Success
+
+        assertEquals(firstSignIn.session.userId, repeatSignIn.session.userId)
+        org.junit.Assert.assertNotEquals(firstSignIn.session.userId, otherAccount.session.userId)
+    }
 }
