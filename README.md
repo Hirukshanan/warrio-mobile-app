@@ -19,6 +19,9 @@ account and synchronized with that account's Cloud Firestore records.
 Manual product registration validates required product and warranty details
 and labels customer-entered items as `SELF_ADDED`. Product details are stored
 locally for offline access and synchronized to the signed-in Firebase account.
+On the first Firebase sign-in, products and claims saved by the earlier local
+fake sign-in are imported when the email address matches; the old local copy is
+kept as a recovery copy.
 
 Wallet product cards open a product-details screen that shows product,
 purchase, warranty, and verification information. Optional model and serial

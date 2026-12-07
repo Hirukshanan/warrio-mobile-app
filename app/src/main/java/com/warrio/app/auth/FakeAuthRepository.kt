@@ -3,8 +3,8 @@ package com.warrio.app.auth
 import java.security.MessageDigest
 
 /**
- * Local development implementation. It performs no network request and must be
- * replaced by the Firebase-backed implementation before production use.
+ * Local-only implementation used by ViewModel unit tests. The app's login routes
+ * provide the Firebase-backed implementation.
  */
 class FakeAuthRepository(
     private val shouldFail: Boolean = false,
@@ -42,7 +42,7 @@ class FakeAuthRepository(
     }
 }
 
-private fun stableFakeUserId(email: String): String {
+internal fun stableFakeUserId(email: String): String {
     val normalizedEmail = email.trim().lowercase()
     val digest = MessageDigest.getInstance("SHA-256")
         .digest(normalizedEmail.toByteArray(Charsets.UTF_8))

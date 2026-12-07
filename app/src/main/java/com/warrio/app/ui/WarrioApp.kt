@@ -19,7 +19,6 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -31,10 +30,12 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.dialog
 import androidx.navigation.compose.rememberNavController
 import com.google.firebase.FirebaseApp
+import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.warrio.app.ui.auth.LoginRoute
 import com.warrio.app.ui.auth.RegistrationRoute
 import com.warrio.app.auth.AuthSession
+import com.warrio.app.auth.stableFakeUserId
 import com.warrio.app.data.FirebaseAccountDataRepository
 import com.warrio.app.ui.claim.ClaimSubmissionScreen
 import com.warrio.app.ui.claim.WarrantyClaimUiModel
@@ -59,13 +60,15 @@ fun WarrioApp(
     navController: NavHostController = rememberNavController(),
 ) {
     val appContext = LocalContext.current.applicationContext
-    val cloudRepository = remember(appContext) {
-        FirebaseApp.getApps(appContext).firstOrNull()?.let { app ->
-            FirebaseAccountDataRepository(FirebaseFirestore.getInstance(app))
-        }
+    val firebaseApp = remember(appContext) { FirebaseApp.getApps(appContext).firstOrNull() }
+    val firebaseAuth = remember(firebaseApp) { firebaseApp?.let { FirebaseAuth.getInstance(it) } }
+    val cloudRepository = remember(firebaseApp) {
+        firebaseApp?.let { app -> FirebaseAccountDataRepository(FirebaseFirestore.getInstance(app)) }
     }
     val coroutineScope = rememberCoroutineScope()
-    var activeAccountId by rememberSaveable { mutableStateOf<String?>(null) }
+    var activeAccountId by remember(firebaseAuth) {
+        mutableStateOf(firebaseAuth?.currentUser?.uid)
+    }
     var accountDataLoaded by remember { mutableStateOf(false) }
     var accountLoadRequest by remember { mutableIntStateOf(0) }
     var notificationsAllowed by remember {
@@ -95,9 +98,36 @@ fun WarrioApp(
         android.content.Context.MODE_PRIVATE,
     )
 
+    fun migrateLegacyAccountData(email: String, firebaseUserId: String) {
+        if (email.isBlank()) return
+        val legacyPreferences = preferencesFor(stableFakeUserId(email))
+        val firebasePreferences = preferencesFor(firebaseUserId)
+        val legacyProducts = loadProducts(legacyPreferences)
+        val legacyClaims = loadClaims(legacyPreferences).values.flatten()
+        if (legacyProducts.isEmpty() && legacyClaims.isEmpty()) return
+
+        val importedProducts = mergeAccountRecords(
+            destinationRecords = loadProducts(firebasePreferences),
+            importedRecords = legacyProducts,
+        ) { it.id }
+        val importedClaims = mergeAccountRecords(
+            destinationRecords = loadClaims(firebasePreferences).values.flatten(),
+            importedRecords = legacyClaims,
+        ) { it.id }
+        firebasePreferences.edit()
+            .putString("products", importedProducts.toJson().toString())
+            .putString("claims", importedClaims.toClaimsJson().toString())
+            .apply()
+        // Keep the prior account-scoped data as a recoverable copy after importing it.
+    }
+
     LaunchedEffect(activeAccountId, accountLoadRequest) {
         val accountId = activeAccountId ?: return@LaunchedEffect
         accountDataLoaded = false
+        firebaseAuth?.currentUser
+            ?.takeIf { it.uid == accountId }
+            ?.email
+            ?.let { email -> migrateLegacyAccountData(email, accountId) }
         val accountPreferences = preferencesFor(accountId)
         val restoredProducts = loadProducts(accountPreferences)
         walletProducts.clear()
@@ -105,6 +135,11 @@ fun WarrioApp(
         restoredProducts.forEach { WarrantyReminderScheduler.schedule(appContext, it) }
         productClaims.clear()
         productClaims.putAll(loadClaims(accountPreferences))
+        accountDataLoaded = true
+        appContext.getSharedPreferences(
+            REMINDER_ACCOUNT_PREFERENCES,
+            android.content.Context.MODE_PRIVATE,
+        ).edit().putString(ACTIVE_REMINDER_ACCOUNT_ID, accountId).apply()
         cloudRepository?.let { repository ->
             try {
                 val snapshot = repository.synchronize(
@@ -112,15 +147,18 @@ fun WarrioApp(
                     localProducts = walletProducts.toList(),
                     localClaims = productClaims.values.flatten(),
                 )
+                // Preserve records added while the background cloud read was in progress.
+                val mergedProducts = mergeAccountRecords(walletProducts.toList(), snapshot.products) { it.id }
+                val mergedClaims = mergeAccountRecords(productClaims.values.flatten(), snapshot.claims) { it.id }
                 walletProducts.clear()
-                walletProducts.addAll(snapshot.products)
+                walletProducts.addAll(mergedProducts)
                 productClaims.clear()
-                productClaims.putAll(snapshot.claims.groupBy { it.productId })
+                productClaims.putAll(mergedClaims.groupBy { it.productId })
                 accountPreferences.edit()
-                    .putString("products", snapshot.products.toJson().toString())
-                    .putString("claims", snapshot.claims.toClaimsJson().toString())
+                    .putString("products", mergedProducts.toJson().toString())
+                    .putString("claims", mergedClaims.toClaimsJson().toString())
                     .apply()
-                snapshot.products.forEach { WarrantyReminderScheduler.schedule(appContext, it) }
+                mergedProducts.forEach { WarrantyReminderScheduler.schedule(appContext, it) }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
@@ -132,10 +170,10 @@ fun WarrioApp(
                 ).show()
             }
         }
-        accountDataLoaded = true
     }
 
     fun activateAccount(session: AuthSession) {
+        migrateLegacyAccountData(session.email, session.userId)
         val reminderPreferences = appContext.getSharedPreferences(
             REMINDER_ACCOUNT_PREFERENCES,
             android.content.Context.MODE_PRIVATE,
@@ -164,7 +202,7 @@ fun WarrioApp(
         }
     } else NavHost(
         navController = navController,
-        startDestination = WarrioDestination.Login.route,
+        startDestination = startDestinationForAccount(activeAccountId),
     ) {
         composable(WarrioDestination.Login.route) {
             LoginRoute(
@@ -405,6 +443,16 @@ internal fun shouldShowAccountRestoreLoading(
     activeAccountId: String?,
     accountDataLoaded: Boolean,
 ): Boolean = activeAccountId != null && !accountDataLoaded
+
+internal fun startDestinationForAccount(activeAccountId: String?): String =
+    if (activeAccountId.isNullOrBlank()) WarrioDestination.Login.route
+    else WarrioDestination.Dashboard.route
+
+internal fun <T> mergeAccountRecords(
+    destinationRecords: List<T>,
+    importedRecords: List<T>,
+    id: (T) -> String,
+): List<T> = (destinationRecords + importedRecords).distinctBy(id)
 
 private fun List<WalletProductUiModel>.toJson(): JSONArray = JSONArray().apply {
     forEach { product ->
