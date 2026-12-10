@@ -30,17 +30,19 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.warrio.app.auth.AuthMode
 import com.warrio.app.auth.AuthSession
 import com.warrio.app.auth.AuthUiState
 import com.warrio.app.auth.AuthViewModel
+import com.warrio.app.auth.FirebaseAuthRepository
 
 @Composable
 fun LoginRoute(
     onAuthenticated: (AuthSession) -> Unit,
     onOpenRegistration: () -> Unit,
-    viewModel: AuthViewModel = viewModel(),
+    viewModel: AuthViewModel = firebaseAuthViewModel(),
 ) {
     AuthScreen(
         mode = AuthMode.LOGIN,
@@ -62,7 +64,7 @@ fun LoginRoute(
 fun RegistrationRoute(
     onAuthenticated: (AuthSession) -> Unit,
     onOpenLogin: () -> Unit,
-    viewModel: AuthViewModel = viewModel(),
+    viewModel: AuthViewModel = firebaseAuthViewModel(),
 ) {
     AuthScreen(
         mode = AuthMode.REGISTER,
@@ -78,6 +80,15 @@ fun RegistrationRoute(
     LaunchedEffect(viewModel.uiState.authenticatedSession) {
         viewModel.uiState.authenticatedSession?.let(onAuthenticated)
     }
+}
+
+@Composable
+private fun firebaseAuthViewModel(): AuthViewModel {
+    val context = LocalContext.current.applicationContext
+    val factory = remember(context) {
+        AuthViewModel.factory(FirebaseAuthRepository.create(context))
+    }
+    return viewModel(factory = factory)
 }
 
 @Composable
@@ -243,7 +254,7 @@ private fun AuthScreen(
             }
 
             Text(
-                text = "Development mode: authentication currently uses a local fake repository.",
+                text = "Sign-in uses Firebase Authentication. Account records sync to Firebase when configured.",
                 modifier = Modifier.padding(top = 16.dp),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,

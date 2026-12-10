@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.launch
 
@@ -29,6 +30,15 @@ data class AuthUiState(
 class AuthViewModel(
     private val authRepository: AuthRepository = FakeAuthRepository(),
 ) : ViewModel() {
+    companion object {
+        fun factory(repository: AuthRepository): ViewModelProvider.Factory =
+            object : ViewModelProvider.Factory {
+                @Suppress("UNCHECKED_CAST")
+                override fun <T : ViewModel> create(modelClass: Class<T>): T =
+                    AuthViewModel(repository) as T
+            }
+    }
+
     var uiState by mutableStateOf(AuthUiState())
         private set
 
