@@ -13,10 +13,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -36,6 +38,7 @@ import com.warrio.app.ui.auth.LoginRoute
 import com.warrio.app.ui.auth.RegistrationRoute
 import com.warrio.app.auth.AuthSession
 import com.warrio.app.auth.stableFakeUserId
+import com.warrio.app.data.DigitalWarrantyStatus
 import com.warrio.app.data.FirebaseAccountDataRepository
 import com.warrio.app.ui.claim.ClaimSubmissionScreen
 import com.warrio.app.ui.claim.WarrantyClaimUiModel
@@ -355,10 +358,29 @@ fun WarrioApp(
             )
         }
         composable(WarrioDestination.ProductDetails.route) {
+            val product = selectedProduct
+            val accountId = activeAccountId
+            val warrantyStatus = key(accountId, product?.id, cloudRepository) {
+                val status by produceState<DigitalWarrantyStatus>(DigitalWarrantyStatus.Checking) {
+                    value = if (accountId == null || product == null || cloudRepository == null) {
+                        DigitalWarrantyStatus.Unavailable
+                    } else {
+                        try {
+                            cloudRepository.readDigitalWarranty(accountId, product.id)
+                        } catch (error: CancellationException) {
+                            throw error
+                        } catch (_: Exception) {
+                            DigitalWarrantyStatus.Unavailable
+                        }
+                    }
+                }
+                status
+            }
             ProductDetailsScreen(
-                product = selectedProduct,
-                documents = selectedProduct?.let { productDocuments[it.id] }.orEmpty(),
-                claims = selectedProduct?.let { productClaims[it.id] }.orEmpty(),
+                product = product,
+                documents = product?.let { productDocuments[it.id] }.orEmpty(),
+                claims = product?.let { productClaims[it.id] }.orEmpty(),
+                warrantyStatus = warrantyStatus,
                 onBack = { navController.popBackStack() },
                 onAddDocument = {
                     navController.navigate(WarrioDestination.AddDocument.route)

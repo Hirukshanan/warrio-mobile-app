@@ -153,7 +153,7 @@ private fun WalletProductList(
                     Text("Purchased: ${product.purchaseDate}")
                     Text("Warranty: ${product.warrantyMonths} months")
                     Text(
-                        text = "SELF_ADDED",
+                        text = "Customer added",
                         color = MaterialTheme.colorScheme.primary,
                         style = MaterialTheme.typography.labelLarge,
                     )

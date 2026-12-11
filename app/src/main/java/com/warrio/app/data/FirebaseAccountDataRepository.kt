@@ -1,6 +1,8 @@
 package com.warrio.app.data
 
+import com.google.firebase.Timestamp
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.Source
 import com.warrio.app.ui.claim.WarrantyClaimStatus
 import com.warrio.app.ui.claim.WarrantyClaimUiModel
 import com.warrio.app.ui.customer.WalletProductUiModel
@@ -15,6 +17,23 @@ data class AccountCloudSnapshot(
 class FirebaseAccountDataRepository(
     private val firestore: FirebaseFirestore,
 ) {
+    internal suspend fun readDigitalWarranty(
+        accountId: String,
+        productId: String,
+    ): DigitalWarrantyStatus {
+        val document = firestore.collection(USERS).document(accountId)
+            .collection(WARRANTIES).document(productId)
+            .get(Source.SERVER).awaitResult()
+
+        return digitalWarrantyStatus(
+            hasAuthoritativeData = !document.metadata.isFromCache && !document.metadata.hasPendingWrites(),
+            exists = document.exists(),
+            warrantyId = document.get("warrantyId") as? String,
+            retailerId = document.get("retailerId") as? String,
+            verifiedAtEpochMillis = (document.get("verifiedAt") as? Timestamp)?.toDate()?.time,
+        )
+    }
+
     suspend fun synchronize(
         accountId: String,
         localProducts: List<WalletProductUiModel>,
@@ -93,5 +112,6 @@ class FirebaseAccountDataRepository(
         const val USERS = "users"
         const val PRODUCTS = "products"
         const val CLAIMS = "claims"
+        const val WARRANTIES = "warranties"
     }
 }
