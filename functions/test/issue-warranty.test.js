@@ -1,0 +1,163 @@
+const assert = require("node:assert/strict");
+const { readFileSync } = require("node:fs");
+const { join } = require("node:path");
+const { after, before, test } = require("node:test");
+const { assertFails, initializeTestEnvironment } = require("@firebase/rules-unit-testing");
+const { setLogLevel } = require("firebase/firestore");
+const { getFirestore, Timestamp } = require("firebase-admin/firestore");
+
+const projectId = "demo-warranty-issuance";
+const emulator = /^127\.0\.0\.1:(\d+)$/.exec(process.env.FIRESTORE_EMULATOR_HOST ?? "");
+assert.ok(emulator, "Run tests against a local Firestore emulator on 127.0.0.1.");
+process.env.GCLOUD_PROJECT = projectId;
+process.env.GOOGLE_CLOUD_PROJECT = projectId;
+process.env.FIREBASE_CONFIG = JSON.stringify({ projectId });
+
+const { issueWarranty } = require("../index");
+const db = getFirestore();
+const customerId = "customer-a";
+const retailerId = "retailer-a";
+const otherRetailerId = "retailer-b";
+const customer = db.collection("users").doc(customerId);
+const productData = {
+  name: "Sample appliance",
+  brand: "Sample brand",
+  modelNumber: "TEST-1",
+  serialNumber: "",
+  purchaseDate: "2026-01-01",
+  warrantyMonths: 12,
+};
+let rules;
+
+before(async () => {
+  setLogLevel("silent");
+  rules = await initializeTestEnvironment({
+    projectId,
+    firestore: {
+      host: "127.0.0.1",
+      port: Number(emulator[1]),
+      rules: readFileSync(join(__dirname, "../../firestore.rules"), "utf8"),
+    },
+  });
+  await rules.clearFirestore();
+  await Promise.all([
+    db.collection("retailers").doc(retailerId).set({ active: true }),
+    db.collection("retailers").doc(otherRetailerId).set({ active: true }),
+    db.collection("retailers").doc("inactive-retailer").set({ active: false }),
+  ]);
+});
+
+after(async () => {
+  await rules?.cleanup();
+  await db.terminate();
+});
+
+async function reviewProduct(productId, assignedRetailer = retailerId) {
+  const product = customer.collection("products").doc(productId);
+  await product.set(productData);
+  const grant = customer.collection("warrantyIssuanceGrants").doc(productId);
+  await grant.set({ retailerId: assignedRetailer, productUpdatedAt: (await product.get()).updateTime });
+  return { product, grant };
+}
+
+function issueAs(uid, productId, extra = {}) {
+  return issueWarranty.run({
+    auth: uid ? { uid } : undefined,
+    data: { customerId, productId, ...extra },
+  });
+}
+
+test("issuance requires a valid authenticated request", async () => {
+  await assert.rejects(issueAs(undefined, "product-a"), { code: "unauthenticated" });
+  await assert.rejects(issueAs(retailerId, "nested/product"), { code: "invalid-argument" });
+  await assert.rejects(issueAs(customerId, "product-a"), { code: "permission-denied" });
+});
+
+test("only an active retailer assigned to the exact customer and product can issue", async () => {
+  await reviewProduct("assigned-product");
+  await reviewProduct("inactive-product", "inactive-retailer");
+  await assert.rejects(issueAs("ordinary-user", "assigned-product"), { code: "permission-denied" });
+  await assert.rejects(issueAs(otherRetailerId, "assigned-product"), { code: "permission-denied" });
+  await assert.rejects(issueAs(retailerId, "unassigned-product"), { code: "permission-denied" });
+  await assert.rejects(issueAs("inactive-retailer", "inactive-product"), { code: "permission-denied" });
+  await assert.rejects(issueAs(retailerId, "assigned-product", { customerId: "customer-b" }),
+    { code: "permission-denied" });
+});
+
+test("a changed or deleted product requires another review", async () => {
+  const { product: changed } = await reviewProduct("changed-product");
+  const { product: deleted } = await reviewProduct("deleted-product");
+  await changed.update({ warrantyMonths: 24 });
+  await deleted.delete();
+  await assert.rejects(issueAs(retailerId, changed.id), { code: "failed-precondition" });
+  await assert.rejects(issueAs(retailerId, deleted.id), { code: "failed-precondition" });
+});
+
+test("concurrent requests issue one warranty with a server timestamp", { timeout: 60000 }, async () => {
+  const productId = "concurrent-product";
+  await reviewProduct(productId);
+  const [first, second] = await Promise.all([
+    issueAs(retailerId, productId, { retailerId: otherRetailerId, verifiedAt: "client value" }),
+    issueAs(retailerId, productId),
+  ]);
+  assert.deepEqual(first, second);
+  const record = await customer.collection("warranties").doc(productId).get();
+  assert.match(first.warrantyId, /^[a-f0-9-]{36}$/);
+  assert.equal(record.get("warrantyId"), first.warrantyId);
+  assert.equal(record.get("retailerId"), retailerId);
+  assert.ok(record.get("verifiedAt") instanceof Timestamp);
+});
+
+test("a new grant cannot overwrite an issued warranty", async () => {
+  const productId = "issued-product";
+  const { grant } = await reviewProduct(productId);
+  const first = await issueAs(retailerId, productId);
+  await grant.update({ retailerId: otherRetailerId });
+  await assert.rejects(issueAs(otherRetailerId, productId), { code: "already-exists" });
+  const stored = await customer.collection("warranties").doc(productId).get();
+  assert.equal(stored.get("warrantyId"), first.warrantyId);
+});
+
+test("client rules protect warranties, grants, and retailer roles", async () => {
+  const productId = "protected-product";
+  await reviewProduct(productId);
+  const result = await issueAs(retailerId, productId);
+  const owner = rules.authenticatedContext(customerId).firestore();
+  const retailer = rules.authenticatedContext(retailerId).firestore();
+  const signedOut = rules.unauthenticatedContext().firestore();
+  const warrantyPath = "users/" + customerId + "/warranties/" + productId;
+  const record = await owner.doc(warrantyPath).get({ source: "server" });
+  assert.equal(record.get("warrantyId"), result.warrantyId);
+  await assertFails(retailer.doc(warrantyPath).get({ source: "server" }));
+  await assertFails(signedOut.doc(warrantyPath).get({ source: "server" }));
+  await assertFails(owner.doc("users/" + customerId + "/warranties/another-product")
+    .set({ warrantyId: "fake-warranty" }));
+  await assertFails(owner.doc(warrantyPath).update({ warrantyId: "changed" }));
+  await assertFails(retailer.doc(warrantyPath).delete());
+  await assertFails(owner.doc("retailers/" + customerId).set({ active: true }));
+  await assertFails(owner.doc("users/" + customerId + "/warrantyIssuanceGrants/" + productId)
+    .update({ retailerId: customerId }));
+});
+
+test("issued products can sync identical data while other customer operations still work", async () => {
+  const productId = "sync-product";
+  await reviewProduct(productId);
+  await issueAs(retailerId, productId);
+  const owner = rules.authenticatedContext(customerId).firestore();
+  const other = rules.authenticatedContext("customer-b").firestore();
+  const issued = owner.doc("users/" + customerId + "/products/" + productId);
+  await issued.set(productData);
+  await assertFails(issued.update({ warrantyMonths: 24 }));
+  await assertFails(issued.delete());
+
+  const unissued = owner.doc("users/" + customerId + "/products/unissued-product");
+  await unissued.set(productData);
+  await unissued.update({ warrantyMonths: 24 });
+  await assertFails(other.doc(unissued.path).get({ source: "server" }));
+  await unissued.delete();
+
+  const claim = owner.doc("users/" + customerId + "/claims/synthetic-claim");
+  await claim.set({ status: "SUBMITTED" });
+  assert.equal((await claim.get({ source: "server" })).get("status"), "SUBMITTED");
+  await assertFails(other.doc(claim.path).get({ source: "server" }));
+});

@@ -36,14 +36,16 @@ a retailer or service provider.
 
 1. Register Android app ID `com.warrio.app` in the group's Firebase project.
 2. Enable **Email/Password** under Firebase Authentication sign-in providers.
-3. Create a Cloud Firestore database and deploy the account-scoped rules below.
+3. Create a Cloud Firestore database and apply the versioned [Firestore rules](firestore.rules).
+   See [warranty issuance](functions/README.md) for the retailer backend.
 4. Download the app's `google-services.json` into `app/google-services.json`.
    This file is ignored by Git and must be shared with each developer through
    the group's approved private channel.
 5. Sync Gradle and run the app. Without this file Firebase sign-in and cloud
    synchronization are unavailable; existing device records are left untouched.
 
-Suggested Firestore rules for the current data layout:
+The account-scoped rules below illustrate the original product and claim layout.
+Use `firestore.rules` for a deployment that includes digital warranty issuance.
 
 ```text
 rules_version = '2';
