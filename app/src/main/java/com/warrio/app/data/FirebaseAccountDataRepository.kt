@@ -1,6 +1,9 @@
 package com.warrio.app.data
 
+import com.google.firebase.Timestamp
+import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.Source
 import com.warrio.app.ui.claim.WarrantyClaimStatus
 import com.warrio.app.ui.claim.WarrantyClaimUiModel
 import com.warrio.app.ui.customer.WalletProductUiModel
@@ -15,24 +18,41 @@ data class AccountCloudSnapshot(
 class FirebaseAccountDataRepository(
     private val firestore: FirebaseFirestore,
 ) {
+    internal suspend fun readDigitalWarranty(
+        accountId: String,
+        productId: String,
+    ): DigitalWarrantyStatus {
+        val user = firestore.collection(USERS).document(accountId)
+        val warranty = user.collection(WARRANTIES).document(productId).get(Source.SERVER).awaitResult()
+        val hasServerWarranty = warranty.isAuthoritative()
+        val serverProduct = if (hasServerWarranty && warranty.exists()) {
+            user.collection(PRODUCTS).document(productId).get(Source.SERVER).awaitResult()
+                .takeIf { it.isAuthoritative() }
+                ?.toWalletProduct()
+        } else {
+            null
+        }
+
+        return digitalWarrantyStatus(
+            hasAuthoritativeData = hasServerWarranty,
+            exists = warranty.exists(),
+            warrantyId = warranty.get("warrantyId") as? String,
+            retailerId = warranty.get("retailerId") as? String,
+            verifiedAtEpochMillis = (warranty.get("verifiedAt") as? Timestamp)?.toDate()?.time,
+            serverProduct = serverProduct,
+        )
+    }
+
     suspend fun synchronize(
         accountId: String,
         localProducts: List<WalletProductUiModel>,
         localClaims: List<WarrantyClaimUiModel>,
     ): AccountCloudSnapshot {
         val user = firestore.collection(USERS).document(accountId)
-        val cloudProducts = user.collection(PRODUCTS).get().awaitResult().documents.mapNotNull { doc ->
-            val name = doc.getString("name")?.takeIf(String::isNotBlank) ?: return@mapNotNull null
-            WalletProductUiModel(
-                id = doc.id,
-                name = name,
-                brand = doc.getString("brand").orEmpty(),
-                modelNumber = doc.getString("modelNumber").orEmpty(),
-                serialNumber = doc.getString("serialNumber").orEmpty(),
-                purchaseDate = doc.getString("purchaseDate").orEmpty(),
-                warrantyMonths = (doc.getLong("warrantyMonths") ?: 0L).toInt(),
-            )
-        }
+        val products = user.collection(PRODUCTS)
+        val cloudDocuments = products.get(Source.SERVER).awaitResult().documents
+        val cloudProductIds = cloudDocuments.mapTo(mutableSetOf()) { it.id }
+        val cloudProducts = cloudDocuments.filter { it.isAuthoritative() }.mapNotNull { it.toWalletProduct() }
         val cloudClaims = user.collection(CLAIMS).get().awaitResult().documents.mapNotNull { doc ->
             val productId = doc.getString("productId")?.takeIf(String::isNotBlank)
                 ?: return@mapNotNull null
@@ -47,15 +67,41 @@ class FirebaseAccountDataRepository(
             )
         }
 
-        val mergedProducts = (localProducts + cloudProducts).distinctBy { it.id }
         val mergedClaims = (localClaims + cloudClaims).distinctBy { it.id }
-        val writes = mergedProducts.map { product ->
-            user.collection(PRODUCTS).document(product.id).set(product.toDocument())
-        } + mergedClaims.map { claim ->
+        val productUploads = localProducts.filterNot { it.id in cloudProductIds }.map { product ->
+            val reference = products.document(product.id)
+            firestore.runTransaction { transaction ->
+                val existing = transaction.get(reference)
+                if (existing.exists()) {
+                    existing.toWalletProduct() ?: product
+                } else {
+                    transaction.set(reference, product.toDocument())
+                    product
+                }
+            }
+        }
+        val claimWrites = mergedClaims.map { claim ->
             user.collection(CLAIMS).document(claim.id).set(claim.toDocument())
         }
-        writes.forEach { it.awaitResult() }
+        val uploadedProducts = productUploads.map { it.awaitResult() }
+        claimWrites.forEach { it.awaitResult() }
+        val mergedProducts = mergeWalletProducts(localProducts, cloudProducts + uploadedProducts)
         return AccountCloudSnapshot(mergedProducts, mergedClaims)
+    }
+
+    private fun DocumentSnapshot.isAuthoritative() = !metadata.isFromCache && !metadata.hasPendingWrites()
+
+    private fun DocumentSnapshot.toWalletProduct(): WalletProductUiModel? {
+        val name = getString("name")?.takeIf(String::isNotBlank) ?: return null
+        return WalletProductUiModel(
+            id = id,
+            name = name,
+            brand = getString("brand").orEmpty(),
+            modelNumber = getString("modelNumber").orEmpty(),
+            serialNumber = getString("serialNumber").orEmpty(),
+            purchaseDate = getString("purchaseDate").orEmpty(),
+            warrantyMonths = (getLong("warrantyMonths") ?: 0L).toInt(),
+        )
     }
 
     private fun WalletProductUiModel.toDocument() = mapOf(
@@ -93,5 +139,11 @@ class FirebaseAccountDataRepository(
         const val USERS = "users"
         const val PRODUCTS = "products"
         const val CLAIMS = "claims"
+        const val WARRANTIES = "warranties"
     }
 }
+
+internal fun mergeWalletProducts(
+    localProducts: List<WalletProductUiModel>,
+    cloudProducts: List<WalletProductUiModel>,
+): List<WalletProductUiModel> = (localProducts + cloudProducts).associateBy { it.id }.values.toList()
