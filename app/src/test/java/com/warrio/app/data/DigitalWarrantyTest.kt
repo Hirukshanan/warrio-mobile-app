@@ -21,6 +21,7 @@ class DigitalWarrantyTest {
         val status = digitalWarrantyStatus(true, true, "warranty-1", "retailer-1", 1L, serverProduct)
 
         assertEquals(DigitalWarrantyStatus.Verified(DigitalWarranty("warranty-1", 1L), serverProduct), status)
+        assertEquals(serverProduct, status.productForDisplay(cachedProduct))
     }
 
     @Test
@@ -65,9 +66,11 @@ class DigitalWarrantyTest {
     fun walletSyncReplacesStaleDetailsAndPreservesLocalAdditions() {
         val localOnly = cachedProduct.copy(id = "product-2")
         val cloudOnly = serverProduct.copy(id = "product-3")
+        val uploads = newWalletProducts(listOf(cachedProduct, localOnly), setOf(serverProduct.id, cloudOnly.id))
 
         val merged = mergeWalletProducts(listOf(cachedProduct, localOnly), listOf(serverProduct, cloudOnly))
 
         assertEquals(listOf(serverProduct, localOnly, cloudOnly), merged)
+        assertEquals(listOf(localOnly), uploads)
     }
 }

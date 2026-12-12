@@ -17,6 +17,9 @@ internal sealed interface DigitalWarrantyStatus {
     ) : DigitalWarrantyStatus
 }
 
+internal fun DigitalWarrantyStatus.productForDisplay(cachedProduct: WalletProductUiModel?) =
+    (this as? DigitalWarrantyStatus.Verified)?.product ?: cachedProduct
+
 internal fun digitalWarrantyStatus(
     hasAuthoritativeData: Boolean,
     exists: Boolean,

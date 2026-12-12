@@ -41,6 +41,7 @@ import com.warrio.app.auth.stableFakeUserId
 import com.warrio.app.data.DigitalWarrantyStatus
 import com.warrio.app.data.FirebaseAccountDataRepository
 import com.warrio.app.data.mergeWalletProducts
+import com.warrio.app.data.productForDisplay
 import com.warrio.app.ui.claim.ClaimSubmissionScreen
 import com.warrio.app.ui.claim.WarrantyClaimUiModel
 import com.warrio.app.ui.claim.addClaimToProduct
@@ -379,7 +380,7 @@ fun WarrioApp(
                 }
                 status
             }
-            val displayedProduct = (warrantyStatus as? DigitalWarrantyStatus.Verified)?.product ?: product
+            val displayedProduct = warrantyStatus.productForDisplay(product)
             ProductDetailsScreen(
                 product = displayedProduct,
                 documents = displayedProduct?.let { productDocuments[it.id] }.orEmpty(),

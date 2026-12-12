@@ -68,7 +68,7 @@ class FirebaseAccountDataRepository(
         }
 
         val mergedClaims = (localClaims + cloudClaims).distinctBy { it.id }
-        val productUploads = localProducts.filterNot { it.id in cloudProductIds }.map { product ->
+        val productUploads = newWalletProducts(localProducts, cloudProductIds).map { product ->
             val reference = products.document(product.id)
             firestore.runTransaction { transaction ->
                 val existing = transaction.get(reference)
@@ -147,3 +147,8 @@ internal fun mergeWalletProducts(
     localProducts: List<WalletProductUiModel>,
     cloudProducts: List<WalletProductUiModel>,
 ): List<WalletProductUiModel> = (localProducts + cloudProducts).associateBy { it.id }.values.toList()
+
+internal fun newWalletProducts(
+    localProducts: List<WalletProductUiModel>,
+    cloudProductIds: Set<String>,
+): List<WalletProductUiModel> = localProducts.filterNot { it.id in cloudProductIds }

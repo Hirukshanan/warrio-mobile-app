@@ -44,37 +44,21 @@ a retailer or service provider.
 5. Sync Gradle and run the app. Without this file Firebase sign-in and cloud
    synchronization are unavailable; existing device records are left untouched.
 
-The account-scoped rules below illustrate the original product and claim layout.
-Use `firestore.rules` for a deployment that includes digital warranty issuance.
-
-```text
-rules_version = '2';
-service cloud.firestore {
-  match /databases/{database}/documents {
-    match /users/{userId}/{collection}/{documentId} {
-      allow read, write: if request.auth != null && request.auth.uid == userId
-        && collection in ['products', 'claims'];
-    }
-    match /users/{userId}/warranties/{productId} {
-      allow get: if request.auth != null && request.auth.uid == userId;
-    }
-  }
-}
-```
-
 The client stores data at `users/{Firebase UID}/products/{productId}` and
-`users/{Firebase UID}/claims/{claimId}`. Firestore rules enforce account
-separation; never deploy open read/write rules.
+`users/{Firebase UID}/claims/{claimId}`. The versioned rules enforce account
+separation and protect the product details of issued warranties.
 
 Product Details looks up a retailer-issued digital warranty at
-`users/{Firebase UID}/warranties/{productId}`. The proposed record has a
+`users/{Firebase UID}/warranties/{productId}`. The record has a
 nonblank `warrantyId`, a nonblank `retailerId`, and `verifiedAt` as a Firestore
 timestamp. The app shows **Retailer verified** with the corresponding product
 details after reading both records from the server. Wallet sync preserves local
 products that have yet to upload and uses the server copy for existing products.
-The rule above allows the owner to read an individual record and grants no
-client writes to `warranties`. Keep broader rules from granting writes to
-that path. A trusted issuer that enforces retailer authorization is a follow-up.
+Release the updated Android sync, warranty display, issuer, and versioned rules
+as one rollout. Update customer clients to the new sync behavior before enabling
+issuance, and apply `firestore.rules` before making issued records available to
+the app. Older clients can fail to sync when their device copy differs from an
+issued product. See [warranty issuance](functions/README.md) for local testing.
 
 ## Receipt text extraction
 

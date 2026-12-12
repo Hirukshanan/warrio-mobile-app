@@ -161,3 +161,29 @@ test("issued products can sync identical data while other customer operations st
   assert.equal((await claim.get({ source: "server" })).get("status"), "SUBMITTED");
   await assertFails(other.doc(claim.path).get({ source: "server" }));
 });
+
+test("an issued product keeps its reviewed details when a customer has a stale device copy", async () => {
+  const productId = "stale-device-product";
+  await reviewProduct(productId);
+  const { warrantyId } = await issueAs(retailerId, productId);
+  const owner = rules.authenticatedContext(customerId).firestore();
+  const customerPath = "users/" + customerId;
+  const issued = owner.doc(customerPath + "/products/" + productId);
+  const staleProduct = { ...productData, serialNumber: "OLD-SERIAL", warrantyMonths: 24 };
+  await assertFails(issued.set(staleProduct));
+
+  const claim = owner.doc(customerPath + "/claims/stale-device-claim");
+  const newProduct = owner.doc(customerPath + "/products/new-device-product");
+  await claim.set({ productId, status: "SUBMITTED" });
+  await newProduct.set(productData);
+
+  const [products, claims, warranty] = await Promise.all([
+    owner.collection(customerPath + "/products").get({ source: "server" }),
+    owner.collection(customerPath + "/claims").get({ source: "server" }),
+    owner.doc(customerPath + "/warranties/" + productId).get({ source: "server" }),
+  ]);
+  assert.deepEqual(products.docs.find(doc => doc.id === productId).data(), productData);
+  assert.ok(products.docs.some(doc => doc.id === newProduct.id));
+  assert.equal(claims.docs.find(doc => doc.id === claim.id).get("productId"), productId);
+  assert.equal(warranty.get("warrantyId"), warrantyId);
+});
