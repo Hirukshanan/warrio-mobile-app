@@ -190,7 +190,30 @@ fun WarrioApp(
         activeAccountId = session.userId
         selectedProduct = null
         walletProducts.clear()
+        productDocuments.clear()
         productClaims.clear()
+    }
+
+    fun signOut() {
+        val accountId = activeAccountId
+        if (accountId != null) {
+            loadProducts(preferencesFor(accountId))
+                .plus(walletProducts)
+                .distinctBy { it.id }
+                .forEach { WarrantyReminderScheduler.cancel(appContext, it.id) }
+        }
+        appContext.getSharedPreferences(
+            REMINDER_ACCOUNT_PREFERENCES,
+            android.content.Context.MODE_PRIVATE,
+        ).edit().remove(ACTIVE_REMINDER_ACCOUNT_ID).apply()
+        firebaseAuth?.signOut()
+        activeAccountId = null
+        accountDataLoaded = false
+        selectedProduct = null
+        walletProducts.clear()
+        productDocuments.clear()
+        productClaims.clear()
+        navController.openLogin()
     }
 
     if (shouldShowAccountRestoreLoading(activeAccountId, accountDataLoaded)) {
@@ -241,6 +264,7 @@ fun WarrioApp(
                         launchSingleTop = true
                     }
                 },
+                onSignOut = ::signOut,
             )
         }
         composable(WarrioDestination.Wallet.route) {
@@ -546,6 +570,13 @@ sealed class WarrioDestination(val route: String) {
 private fun NavHostController.openDashboard() {
     navigate(WarrioDestination.Dashboard.route) {
         popUpTo(WarrioDestination.Login.route) { inclusive = true }
+        launchSingleTop = true
+    }
+}
+
+private fun NavHostController.openLogin() {
+    navigate(WarrioDestination.Login.route) {
+        popUpTo(WarrioDestination.Dashboard.route) { inclusive = true }
         launchSingleTop = true
     }
 }
