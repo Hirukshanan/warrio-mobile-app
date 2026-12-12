@@ -16,8 +16,8 @@ dashboard, bottom navigation, and a product wallet. Email/password authenticatio
 uses Firebase Authentication. Products and claims are cached on the device per
 account and synchronized with that account's Cloud Firestore records.
 
-Manual product registration validates required product and warranty details
-and labels customer-entered items as `SELF_ADDED`. Product details are stored
+Manual product registration validates required product and warranty details.
+The wallet displays these items as **Customer added**. Product details are stored
 locally for offline access and synchronized to the signed-in Firebase account.
 On the first Firebase sign-in, products and claims saved by the earlier local
 fake sign-in are imported when the email address matches; the old local copy is
@@ -53,6 +53,9 @@ service cloud.firestore {
       allow read, write: if request.auth != null && request.auth.uid == userId
         && collection in ['products', 'claims'];
     }
+    match /users/{userId}/warranties/{productId} {
+      allow get: if request.auth != null && request.auth.uid == userId;
+    }
   }
 }
 ```
@@ -60,6 +63,16 @@ service cloud.firestore {
 The client stores data at `users/{Firebase UID}/products/{productId}` and
 `users/{Firebase UID}/claims/{claimId}`. Firestore rules enforce account
 separation; never deploy open read/write rules.
+
+Product Details looks up a retailer-issued digital warranty at
+`users/{Firebase UID}/warranties/{productId}`. The proposed record has a
+nonblank `warrantyId`, a nonblank `retailerId`, and `verifiedAt` as a Firestore
+timestamp. The app shows **Retailer verified** with the corresponding product
+details after reading both records from the server. Wallet sync preserves local
+products that have yet to upload and uses the server copy for existing products.
+The rule above allows the owner to read an individual record and grants no
+client writes to `warranties`. Keep broader rules from granting writes to
+that path. A trusted issuer that enforces retailer authorization is a follow-up.
 
 ## Receipt text extraction
 
@@ -71,7 +84,7 @@ an empty or failed extraction also allows manual text entry. Re-extraction
 replaces any edits, as stated next to the editor. **Review product details**
 uses the edited text to suggest fields in the existing registration form.
 Review or correct the suggestions, fill in missing fields, then tap **Add to
-wallet** to save one `SELF_ADDED` product locally on the device.
+wallet** to save the reviewed product to the customer's wallet.
 Changing the image clears the previous result; cancelling the picker preserves
 it. Leaving the screen cancels its UI work. Extraction results are temporary
 and reset on screen recreation; the selected image URI is restored on rotation.
