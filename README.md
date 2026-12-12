@@ -67,7 +67,9 @@ separation; never deploy open read/write rules.
 Product Details looks up a retailer-issued digital warranty at
 `users/{Firebase UID}/warranties/{productId}`. The proposed record has a
 nonblank `warrantyId`, a nonblank `retailerId`, and `verifiedAt` as a Firestore
-timestamp. The client needs a server response to show **Retailer verified**.
+timestamp. The app shows **Retailer verified** with the corresponding product
+details after reading both records from the server. Wallet sync preserves local
+products that have yet to upload and uses the server copy for existing products.
 The rule above allows the owner to read an individual record and grants no
 client writes to `warranties`. Keep broader rules from granting writes to
 that path. A trusted issuer that enforces retailer authorization is a follow-up.

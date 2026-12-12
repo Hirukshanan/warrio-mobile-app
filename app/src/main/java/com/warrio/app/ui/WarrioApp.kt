@@ -40,6 +40,7 @@ import com.warrio.app.auth.AuthSession
 import com.warrio.app.auth.stableFakeUserId
 import com.warrio.app.data.DigitalWarrantyStatus
 import com.warrio.app.data.FirebaseAccountDataRepository
+import com.warrio.app.data.mergeWalletProducts
 import com.warrio.app.ui.claim.ClaimSubmissionScreen
 import com.warrio.app.ui.claim.WarrantyClaimUiModel
 import com.warrio.app.ui.claim.addClaimToProduct
@@ -151,7 +152,7 @@ fun WarrioApp(
                     localClaims = productClaims.values.flatten(),
                 )
                 // Preserve records added while the background cloud read was in progress.
-                val mergedProducts = mergeAccountRecords(walletProducts.toList(), snapshot.products) { it.id }
+                val mergedProducts = mergeWalletProducts(walletProducts, snapshot.products)
                 val mergedClaims = mergeAccountRecords(productClaims.values.flatten(), snapshot.claims) { it.id }
                 walletProducts.clear()
                 walletProducts.addAll(mergedProducts)
@@ -358,7 +359,9 @@ fun WarrioApp(
             )
         }
         composable(WarrioDestination.ProductDetails.route) {
-            val product = selectedProduct
+            val product = selectedProduct?.let { selected ->
+                walletProducts.firstOrNull { it.id == selected.id } ?: selected
+            }
             val accountId = activeAccountId
             val warrantyStatus = key(accountId, product?.id, cloudRepository) {
                 val status by produceState<DigitalWarrantyStatus>(DigitalWarrantyStatus.Checking) {
@@ -376,16 +379,19 @@ fun WarrioApp(
                 }
                 status
             }
+            val displayedProduct = (warrantyStatus as? DigitalWarrantyStatus.Verified)?.product ?: product
             ProductDetailsScreen(
-                product = product,
-                documents = product?.let { productDocuments[it.id] }.orEmpty(),
-                claims = product?.let { productClaims[it.id] }.orEmpty(),
+                product = displayedProduct,
+                documents = displayedProduct?.let { productDocuments[it.id] }.orEmpty(),
+                claims = displayedProduct?.let { productClaims[it.id] }.orEmpty(),
                 warrantyStatus = warrantyStatus,
                 onBack = { navController.popBackStack() },
                 onAddDocument = {
+                    selectedProduct = displayedProduct
                     navController.navigate(WarrioDestination.AddDocument.route)
                 },
                 onStartClaim = {
+                    selectedProduct = displayedProduct
                     navController.navigate(WarrioDestination.SubmitClaim.route)
                 },
             )
