@@ -27,8 +27,9 @@ client edits or deletes that would change what the warranty covers.
 
 ## Local verification
 
-Install the function dependencies with `npm --prefix functions ci`. With the
-Firebase CLI and JDK 21 installed, run from the repository root:
+Use Node.js 24.12 or later in the Node 24 release line and install the function
+dependencies with `npm --prefix functions ci`. With the Firebase CLI and JDK 21
+installed, run from the repository root:
 
 ```sh
 firebase emulators:exec --only firestore --project demo-warranty-issuance "npm --prefix functions test"
