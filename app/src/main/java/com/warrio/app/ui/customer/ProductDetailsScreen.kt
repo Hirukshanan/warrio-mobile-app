@@ -19,16 +19,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import java.text.DateFormat
-import java.util.Date
+import com.warrio.app.data.DigitalWarrantyStatus
 import com.warrio.app.ui.claim.WarrantyClaimUiModel
 import com.warrio.app.ui.document.DocumentAttachmentUiModel
+import java.text.DateFormat
+import java.util.Date
 
 @Composable
-fun ProductDetailsScreen(
+internal fun ProductDetailsScreen(
     product: WalletProductUiModel?,
     documents: List<DocumentAttachmentUiModel>,
     claims: List<WarrantyClaimUiModel>,
+    warrantyStatus: DigitalWarrantyStatus,
     onBack: () -> Unit,
     onAddDocument: () -> Unit,
     onStartClaim: () -> Unit,
@@ -53,6 +55,7 @@ fun ProductDetailsScreen(
                     product = product,
                     documents = documents,
                     claims = claims,
+                    warrantyStatus = warrantyStatus,
                     onAddDocument = onAddDocument,
                     onStartClaim = onStartClaim,
                 )
@@ -66,6 +69,7 @@ private fun ProductDetails(
     product: WalletProductUiModel,
     documents: List<DocumentAttachmentUiModel>,
     claims: List<WarrantyClaimUiModel>,
+    warrantyStatus: DigitalWarrantyStatus,
     onAddDocument: () -> Unit,
     onStartClaim: () -> Unit,
 ) {
@@ -173,19 +177,24 @@ private fun ProductDetails(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(
-                text = "SELF_ADDED",
+                text = "Digital warranty",
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.primary,
             )
-            Text(
-                text = "This product was added by the customer and is not retailer-verified.",
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Text(
-                text = "Only an authorized retailer workflow or validated Warrio QR can mark a warranty as VERIFIED.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            when (warrantyStatus) {
+                DigitalWarrantyStatus.Checking -> Text("Checking for a digital warranty…")
+                DigitalWarrantyStatus.NotIssued -> Text("No retailer-issued warranty on file.")
+                DigitalWarrantyStatus.Unavailable -> Text(
+                    "Warranty status is unavailable. Reopen product details to try again.",
+                )
+                is DigitalWarrantyStatus.Verified -> {
+                    val warranty = warrantyStatus.warranty
+                    val verifiedDate = DateFormat.getDateInstance().format(Date(warranty.verifiedAtEpochMillis))
+                    Text("Retailer verified", color = MaterialTheme.colorScheme.primary)
+                    ProductDetailRow("Warranty ID", warranty.warrantyId)
+                    ProductDetailRow("Verified on", verifiedDate)
+                }
+            }
         }
     }
 

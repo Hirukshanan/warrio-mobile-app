@@ -16,8 +16,8 @@ dashboard, bottom navigation, and a product wallet. Email/password authenticatio
 uses Firebase Authentication. Products and claims are cached on the device per
 account and synchronized with that account's Cloud Firestore records.
 
-Manual product registration validates required product and warranty details
-and labels customer-entered items as `SELF_ADDED`. Product details are stored
+Manual product registration validates required product and warranty details.
+The wallet displays these items as **Customer added**. Product details are stored
 locally for offline access and synchronized to the signed-in Firebase account.
 On the first Firebase sign-in, products and claims saved by the earlier local
 fake sign-in are imported when the email address matches; the old local copy is
@@ -36,30 +36,29 @@ a retailer or service provider.
 
 1. Register Android app ID `com.warrio.app` in the group's Firebase project.
 2. Enable **Email/Password** under Firebase Authentication sign-in providers.
-3. Create a Cloud Firestore database and deploy the account-scoped rules below.
+3. Create a Cloud Firestore database and apply the versioned [Firestore rules](firestore.rules).
+   See [warranty issuance](functions/README.md) for the retailer backend.
 4. Download the app's `google-services.json` into `app/google-services.json`.
    This file is ignored by Git and must be shared with each developer through
    the group's approved private channel.
 5. Sync Gradle and run the app. Without this file Firebase sign-in and cloud
    synchronization are unavailable; existing device records are left untouched.
 
-Suggested Firestore rules for the current data layout:
-
-```text
-rules_version = '2';
-service cloud.firestore {
-  match /databases/{database}/documents {
-    match /users/{userId}/{collection}/{documentId} {
-      allow read, write: if request.auth != null && request.auth.uid == userId
-        && collection in ['products', 'claims'];
-    }
-  }
-}
-```
-
 The client stores data at `users/{Firebase UID}/products/{productId}` and
-`users/{Firebase UID}/claims/{claimId}`. Firestore rules enforce account
-separation; never deploy open read/write rules.
+`users/{Firebase UID}/claims/{claimId}`. The versioned rules enforce account
+separation and protect the product details of issued warranties.
+
+Product Details looks up a retailer-issued digital warranty at
+`users/{Firebase UID}/warranties/{productId}`. The record has a
+nonblank `warrantyId`, a nonblank `retailerId`, and `verifiedAt` as a Firestore
+timestamp. The app shows **Retailer verified** with the corresponding product
+details after reading both records from the server. Wallet sync preserves local
+products that have yet to upload and uses the server copy for existing products.
+Release the updated Android sync, warranty display, issuer, and versioned rules
+as one rollout. Update customer clients to the new sync behavior before enabling
+issuance, and apply `firestore.rules` before making issued records available to
+the app. Older clients can fail to sync when their device copy differs from an
+issued product. See [warranty issuance](functions/README.md) for local testing.
 
 ## Receipt text extraction
 
@@ -71,7 +70,7 @@ an empty or failed extraction also allows manual text entry. Re-extraction
 replaces any edits, as stated next to the editor. **Review product details**
 uses the edited text to suggest fields in the existing registration form.
 Review or correct the suggestions, fill in missing fields, then tap **Add to
-wallet** to save one `SELF_ADDED` product locally on the device.
+wallet** to save the reviewed product to the customer's wallet.
 Changing the image clears the previous result; cancelling the picker preserves
 it. Leaving the screen cancels its UI work. Extraction results are temporary
 and reset on screen recreation; the selected image URI is restored on rotation.
