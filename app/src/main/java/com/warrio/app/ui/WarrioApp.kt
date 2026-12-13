@@ -123,6 +123,7 @@ fun WarrioApp(
 
     LaunchedEffect(activeAccountId, accountLoadRequest) {
         val accountId = activeAccountId ?: return@LaunchedEffect
+        val loadRequest = accountLoadRequest
         accountDataLoaded = false
         firebaseAuth?.currentUser
             ?.takeIf { it.uid == accountId }
@@ -147,27 +148,36 @@ fun WarrioApp(
                     localProducts = walletProducts.toList(),
                     localClaims = productClaims.values.flatten(),
                 )
-                // Preserve records added while the background cloud read was in progress.
-                val mergedProducts = mergeAccountRecords(walletProducts.toList(), snapshot.products) { it.id }
-                val mergedClaims = mergeAccountRecords(productClaims.values.flatten(), snapshot.claims) { it.id }
-                walletProducts.clear()
-                walletProducts.addAll(mergedProducts)
-                productClaims.clear()
-                productClaims.putAll(mergedClaims.groupBy { it.productId })
-                accountPreferences.edit()
-                    .putString("products", mergedProducts.toJson().toString())
-                    .putString("claims", mergedClaims.toClaimsJson().toString())
-                    .apply()
-                mergedProducts.forEach { WarrantyReminderScheduler.schedule(appContext, it) }
+                applyAccountSyncResultIfCurrent(
+                    accountId = accountId,
+                    loadRequest = loadRequest,
+                    activeAccountId = activeAccountId,
+                    activeLoadRequest = accountLoadRequest,
+                    authenticatedAccountId = firebaseAuth?.currentUser?.uid,
+                    snapshot = snapshot,
+                    walletProducts = walletProducts,
+                    productClaims = productClaims,
+                    persist = { products, claims ->
+                        accountPreferences.edit()
+                            .putString("products", products.toJson().toString())
+                            .putString("claims", claims.toClaimsJson().toString())
+                            .apply()
+                    },
+                    scheduleReminder = { WarrantyReminderScheduler.schedule(appContext, it) },
+                )
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
                 // Keep the device copy available when the network or Firebase is unavailable.
-                Toast.makeText(
-                    appContext,
-                    "Cloud sync failed. Your device copy is safe; try signing in again later.",
-                    Toast.LENGTH_LONG,
-                ).show()
+                if (activeAccountId == accountId && accountLoadRequest == loadRequest &&
+                    firebaseAuth?.currentUser?.uid == accountId
+                ) {
+                    Toast.makeText(
+                        appContext,
+                        "Cloud sync failed. Your device copy is safe; try signing in again later.",
+                        Toast.LENGTH_LONG,
+                    ).show()
+                }
             }
         }
     }
@@ -196,6 +206,7 @@ fun WarrioApp(
 
     fun signOut() {
         val accountId = activeAccountId
+        accountLoadRequest += 1
         if (accountId != null) {
             loadProducts(preferencesFor(accountId))
                 .plus(walletProducts)
