@@ -96,10 +96,11 @@ class AccountSyncResultTest {
     }
 
     @Test
-    fun currentAccountSyncUpdatesWalletClaimsAndReminders() {
-        val wallet = mutableListOf<WalletProductUiModel>()
+    fun currentAccountSyncUsesServerDetailsForMatchingProductId() {
+        val serverProduct = product.copy(serialNumber = "REVIEWED-SERIAL", warrantyMonths = 24)
+        val wallet = mutableListOf(product)
         val claims = mutableMapOf<String, List<WarrantyClaimUiModel>>()
-        val reminders = mutableListOf<String>()
+        val reminders = mutableListOf<WalletProductUiModel>()
         var persisted = false
         val applied = applyAccountSyncResultIfCurrent(
             accountId = "account-1",
@@ -107,19 +108,19 @@ class AccountSyncResultTest {
             activeAccountId = "account-1",
             activeLoadRequest = 1,
             authenticatedAccountId = "account-1",
-            snapshot = AccountCloudSnapshot(listOf(product), listOf(claim)),
+            snapshot = AccountCloudSnapshot(listOf(serverProduct), listOf(claim)),
             walletProducts = wallet,
             productClaims = claims,
             persist = { products, savedClaims ->
-                persisted = products == listOf(product) && savedClaims == listOf(claim)
+                persisted = products == listOf(serverProduct) && savedClaims == listOf(claim)
             },
-            scheduleReminder = { reminders.add(it.id) },
+            scheduleReminder = { reminders.add(it) },
         )
 
         assertTrue(applied)
         assertTrue(persisted)
-        assertTrue(wallet == listOf(product))
+        assertTrue(wallet == listOf(serverProduct))
         assertTrue(claims[product.id] == listOf(claim))
-        assertTrue(reminders == listOf(product.id))
+        assertTrue(reminders == listOf(serverProduct))
     }
 }

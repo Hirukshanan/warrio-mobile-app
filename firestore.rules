@@ -1,0 +1,27 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isOwner(userId) {
+      return request.auth != null && request.auth.uid == userId;
+    }
+
+    match /users/{userId}/products/{productId} {
+      function hasWarranty() {
+        return exists(/databases/$(database)/documents/users/$(userId)/warranties/$(productId));
+      }
+
+      allow read: if isOwner(userId);
+      allow create, delete: if isOwner(userId) && !hasWarranty();
+      allow update: if isOwner(userId)
+        && (request.resource.data == resource.data || !hasWarranty());
+    }
+
+    match /users/{userId}/claims/{claimId} {
+      allow read, write: if isOwner(userId);
+    }
+
+    match /users/{userId}/warranties/{productId} {
+      allow get: if isOwner(userId);
+    }
+  }
+}
