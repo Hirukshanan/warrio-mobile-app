@@ -12,7 +12,9 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import java.text.SimpleDateFormat
@@ -26,6 +28,7 @@ fun DashboardScreen(
     notificationsAllowed: Boolean,
     onEnableNotifications: () -> Unit,
     onOpenWallet: () -> Unit,
+    onSignOut: () -> Unit,
 ) {
     val upcomingExpiries = products.mapNotNull { product ->
         val daysLeft = warrantyDaysUntilExpiry(
@@ -48,6 +51,12 @@ fun DashboardScreen(
                 .padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
+            TextButton(
+                onClick = onSignOut,
+                modifier = Modifier.align(Alignment.End),
+            ) {
+                Text("Sign out")
+            }
             Text(
                 text = "Customer dashboard",
                 style = MaterialTheme.typography.headlineMedium,

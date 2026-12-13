@@ -40,7 +40,6 @@ import com.warrio.app.auth.AuthSession
 import com.warrio.app.auth.stableFakeUserId
 import com.warrio.app.data.DigitalWarrantyStatus
 import com.warrio.app.data.FirebaseAccountDataRepository
-import com.warrio.app.data.mergeWalletProducts
 import com.warrio.app.data.productForDisplay
 import com.warrio.app.ui.claim.ClaimSubmissionScreen
 import com.warrio.app.ui.claim.WarrantyClaimUiModel
@@ -128,6 +127,7 @@ fun WarrioApp(
 
     LaunchedEffect(activeAccountId, accountLoadRequest) {
         val accountId = activeAccountId ?: return@LaunchedEffect
+        val loadRequest = accountLoadRequest
         accountDataLoaded = false
         firebaseAuth?.currentUser
             ?.takeIf { it.uid == accountId }
@@ -152,27 +152,36 @@ fun WarrioApp(
                     localProducts = walletProducts.toList(),
                     localClaims = productClaims.values.flatten(),
                 )
-                // Preserve records added while the background cloud read was in progress.
-                val mergedProducts = mergeWalletProducts(walletProducts, snapshot.products)
-                val mergedClaims = mergeAccountRecords(productClaims.values.flatten(), snapshot.claims) { it.id }
-                walletProducts.clear()
-                walletProducts.addAll(mergedProducts)
-                productClaims.clear()
-                productClaims.putAll(mergedClaims.groupBy { it.productId })
-                accountPreferences.edit()
-                    .putString("products", mergedProducts.toJson().toString())
-                    .putString("claims", mergedClaims.toClaimsJson().toString())
-                    .apply()
-                mergedProducts.forEach { WarrantyReminderScheduler.schedule(appContext, it) }
+                applyAccountSyncResultIfCurrent(
+                    accountId = accountId,
+                    loadRequest = loadRequest,
+                    activeAccountId = activeAccountId,
+                    activeLoadRequest = accountLoadRequest,
+                    authenticatedAccountId = firebaseAuth?.currentUser?.uid,
+                    snapshot = snapshot,
+                    walletProducts = walletProducts,
+                    productClaims = productClaims,
+                    persist = { products, claims ->
+                        accountPreferences.edit()
+                            .putString("products", products.toJson().toString())
+                            .putString("claims", claims.toClaimsJson().toString())
+                            .apply()
+                    },
+                    scheduleReminder = { WarrantyReminderScheduler.schedule(appContext, it) },
+                )
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
                 // Keep the device copy available when the network or Firebase is unavailable.
-                Toast.makeText(
-                    appContext,
-                    "Cloud sync failed. Your device copy is safe; try signing in again later.",
-                    Toast.LENGTH_LONG,
-                ).show()
+                if (activeAccountId == accountId && accountLoadRequest == loadRequest &&
+                    firebaseAuth?.currentUser?.uid == accountId
+                ) {
+                    Toast.makeText(
+                        appContext,
+                        "Cloud sync failed. Your device copy is safe; try signing in again later.",
+                        Toast.LENGTH_LONG,
+                    ).show()
+                }
             }
         }
     }
@@ -195,7 +204,31 @@ fun WarrioApp(
         activeAccountId = session.userId
         selectedProduct = null
         walletProducts.clear()
+        productDocuments.clear()
         productClaims.clear()
+    }
+
+    fun signOut() {
+        val accountId = activeAccountId
+        accountLoadRequest += 1
+        if (accountId != null) {
+            loadProducts(preferencesFor(accountId))
+                .plus(walletProducts)
+                .distinctBy { it.id }
+                .forEach { WarrantyReminderScheduler.cancel(appContext, it.id) }
+        }
+        appContext.getSharedPreferences(
+            REMINDER_ACCOUNT_PREFERENCES,
+            android.content.Context.MODE_PRIVATE,
+        ).edit().remove(ACTIVE_REMINDER_ACCOUNT_ID).apply()
+        firebaseAuth?.signOut()
+        activeAccountId = null
+        accountDataLoaded = false
+        selectedProduct = null
+        walletProducts.clear()
+        productDocuments.clear()
+        productClaims.clear()
+        navController.openLogin()
     }
 
     if (shouldShowAccountRestoreLoading(activeAccountId, accountDataLoaded)) {
@@ -246,6 +279,7 @@ fun WarrioApp(
                         launchSingleTop = true
                     }
                 },
+                onSignOut = ::signOut,
             )
         }
         composable(WarrioDestination.Wallet.route) {
@@ -575,6 +609,13 @@ sealed class WarrioDestination(val route: String) {
 private fun NavHostController.openDashboard() {
     navigate(WarrioDestination.Dashboard.route) {
         popUpTo(WarrioDestination.Login.route) { inclusive = true }
+        launchSingleTop = true
+    }
+}
+
+private fun NavHostController.openLogin() {
+    navigate(WarrioDestination.Login.route) {
+        popUpTo(WarrioDestination.Dashboard.route) { inclusive = true }
         launchSingleTop = true
     }
 }
