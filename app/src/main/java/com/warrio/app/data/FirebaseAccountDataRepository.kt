@@ -120,21 +120,6 @@ class FirebaseAccountDataRepository(
         "submittedAtEpochMillis" to submittedAtEpochMillis,
     )
 
-    private suspend fun <T> com.google.android.gms.tasks.Task<T>.awaitResult(): T =
-        suspendCancellableCoroutine { continuation ->
-            addOnCompleteListener { task ->
-                if (!continuation.isActive) return@addOnCompleteListener
-                if (task.isSuccessful) {
-                    @Suppress("UNCHECKED_CAST")
-                    continuation.resume(task.result as T)
-                } else {
-                    continuation.resumeWith(
-                        Result.failure(task.exception ?: IllegalStateException("Firestore request failed")),
-                    )
-                }
-            }
-        }
-
     private companion object {
         const val USERS = "users"
         const val PRODUCTS = "products"
@@ -142,6 +127,20 @@ class FirebaseAccountDataRepository(
         const val WARRANTIES = "warranties"
     }
 }
+
+internal suspend fun <T> com.google.android.gms.tasks.Task<T>.awaitResult(): T =
+    suspendCancellableCoroutine { continuation ->
+        addOnCompleteListener { task ->
+            if (!continuation.isActive) return@addOnCompleteListener
+            when {
+                task.isCanceled -> continuation.cancel()
+                task.isSuccessful -> continuation.resume(task.result)
+                else -> continuation.resumeWith(
+                    Result.failure(task.exception ?: IllegalStateException("Firebase request failed")),
+                )
+            }
+        }
+    }
 
 internal fun mergeWalletProducts(
     localProducts: List<WalletProductUiModel>,
