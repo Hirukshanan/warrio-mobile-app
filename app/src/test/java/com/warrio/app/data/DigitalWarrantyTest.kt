@@ -1,6 +1,7 @@
 package com.warrio.app.data
 
 import com.warrio.app.ui.customer.WalletProductUiModel
+import com.warrio.app.ui.customer.walletWarrantyLabel
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -22,6 +23,7 @@ class DigitalWarrantyTest {
 
         assertEquals(DigitalWarrantyStatus.Verified(DigitalWarranty("warranty-1", 1L), serverProduct), status)
         assertEquals(serverProduct, status.productForDisplay(cachedProduct))
+        assertEquals("Retailer verified", walletWarrantyLabel(status))
     }
 
     @Test
@@ -41,6 +43,8 @@ class DigitalWarrantyTest {
             DigitalWarrantyStatus.Unavailable,
             digitalWarrantyStatus(false, false, null, null, null, null),
         )
+        assertEquals("Warranty status unavailable", walletWarrantyLabel(DigitalWarrantyStatus.Unavailable))
+        assertEquals(cachedProduct, DigitalWarrantyStatus.Unavailable.productForDisplay(cachedProduct))
     }
 
     @Test

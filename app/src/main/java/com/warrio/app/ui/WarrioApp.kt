@@ -317,6 +317,37 @@ fun WarrioApp(
             }
         }
         composable(WarrioDestination.Wallet.route) {
+            val accountId = activeAccountId
+            val loadRequest = accountLoadRequest
+            val productIds = walletProducts.map { it.id }
+            val warrantyStatuses = key(accountId, loadRequest, productIds, cloudRepository) {
+                val statuses by produceState<Map<String, DigitalWarrantyStatus>>(
+                    productIds.associateWith { DigitalWarrantyStatus.Checking },
+                ) {
+                    val repository = cloudRepository
+                    if (accountId == null || repository == null || firebaseAuth?.currentUser?.uid != accountId) {
+                        value = productIds.associateWith { DigitalWarrantyStatus.Unavailable }
+                    } else {
+                        productIds.forEach { productId ->
+                            launch {
+                                val status = try {
+                                    repository.readDigitalWarranty(accountId, productId)
+                                } catch (cancelled: CancellationException) {
+                                    throw cancelled
+                                } catch (_: Exception) {
+                                    DigitalWarrantyStatus.Unavailable
+                                }
+                                if (activeAccountId == accountId && accountLoadRequest == loadRequest &&
+                                    firebaseAuth.currentUser?.uid == accountId
+                                ) {
+                                    value = value + (productId to status)
+                                }
+                            }
+                        }
+                    }
+                }
+                statuses
+            }
             ProductWalletScreen(
                 onScanReceipt = {
                     navController.navigate(WarrioDestination.ReceiptScan.route) {
@@ -324,6 +355,7 @@ fun WarrioApp(
                     }
                 },
                 products = walletProducts,
+                warrantyStatuses = warrantyStatuses,
                 onSelectTab = { selectedTab ->
                     if (selectedTab == CustomerTab.DASHBOARD) {
                         navController.popBackStack(
