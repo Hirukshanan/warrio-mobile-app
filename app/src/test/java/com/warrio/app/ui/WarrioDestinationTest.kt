@@ -10,6 +10,7 @@ class WarrioDestinationTest {
         assertEquals("login", WarrioDestination.Login.route)
         assertEquals("register", WarrioDestination.Register.route)
         assertEquals("dashboard", WarrioDestination.Dashboard.route)
+        assertEquals("retailer-dashboard", WarrioDestination.RetailerDashboard.route)
         assertEquals("wallet", WarrioDestination.Wallet.route)
         assertEquals("add-product", WarrioDestination.AddProduct.route)
         assertEquals("receipt-scan", WarrioDestination.ReceiptScan.route)

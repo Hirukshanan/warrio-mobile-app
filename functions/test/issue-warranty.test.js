@@ -13,7 +13,7 @@ process.env.GCLOUD_PROJECT = projectId;
 process.env.GOOGLE_CLOUD_PROJECT = projectId;
 process.env.FIREBASE_CONFIG = JSON.stringify({ projectId });
 
-const { issueWarranty } = require("../index");
+const { getRetailerAccess, reviewWarrantyProduct, issueWarranty } = require("../index");
 const db = getFirestore();
 const customerId = "customer-a";
 const retailerId = "retailer-a";
@@ -66,6 +66,56 @@ function issueAs(uid, productId, extra = {}) {
     data: { customerId, productId, ...extra },
   });
 }
+
+function reviewAs(uid, productId) {
+  return reviewWarrantyProduct.run({
+    auth: uid ? { uid } : undefined,
+    data: { customerId, productId },
+  });
+}
+
+test("dashboard access reports only the caller's active role", async () => {
+  await assert.rejects(getRetailerAccess.run({}), { code: "unauthenticated" });
+  for (const uid of [retailerId, "inactive-retailer", customerId]) {
+    const role = await getRetailerAccess.run({ auth: { uid }, data: { retailerId } });
+    assert.deepEqual(role, { active: uid === retailerId });
+  }
+});
+
+test("only the assigned active retailer can preview the reviewed product", async () => {
+  const { product, grant } = await reviewProduct("restricted-preview");
+  await assert.rejects(reviewAs(undefined, product.id), { code: "unauthenticated" });
+  for (const uid of [otherRetailerId, customerId, "ordinary-user"]) {
+    await assert.rejects(reviewAs(uid, product.id), { code: "permission-denied" });
+  }
+  await grant.update({ retailerId: "inactive-retailer" });
+  await assert.rejects(reviewAs("inactive-retailer", product.id), { code: "permission-denied" });
+  await assertFails(rules.authenticatedContext(retailerId).firestore()
+    .doc(product.path).get({ source: "server" }));
+});
+
+test("preview returns only warranty fields and issuance checks the displayed version", async () => {
+  const { product, grant } = await reviewProduct("versioned-preview");
+  await product.update({ unrelated: "private" });
+  await grant.update({ productUpdatedAt: (await product.get()).updateTime });
+  const { version, ...preview } = await reviewAs(retailerId, product.id);
+  assert.deepEqual(preview, productData);
+  assert.ok(version);
+  assert.equal((await customer.collection("warranties").doc(product.id).get()).exists, false);
+
+  await product.update({ warrantyMonths: 24 });
+  await assert.rejects(reviewAs(retailerId, product.id), { code: "failed-precondition" });
+  await grant.update({ productUpdatedAt: (await product.get()).updateTime });
+  await assert.rejects(issueAs(retailerId, product.id, { version }), { code: "failed-precondition" });
+  const updated = await reviewAs(retailerId, product.id);
+  assert.equal(updated.warrantyMonths, 24);
+  const issued = await issueAs(retailerId, product.id, { version: updated.version });
+  assert.deepEqual(await reviewAs(retailerId, product.id), issued);
+  await grant.delete();
+  await assert.rejects(reviewAs(retailerId, product.id), { code: "permission-denied" });
+  await assert.rejects(issueAs(retailerId, product.id, { version: updated.version }),
+    { code: "permission-denied" });
+});
 
 test("issuance requires a valid authenticated request", async () => {
   await assert.rejects(issueAs(undefined, "product-a"), { code: "unauthenticated" });

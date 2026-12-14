@@ -34,12 +34,14 @@ import androidx.navigation.compose.rememberNavController
 import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.functions.FirebaseFunctions
 import com.warrio.app.ui.auth.LoginRoute
 import com.warrio.app.ui.auth.RegistrationRoute
 import com.warrio.app.auth.AuthSession
 import com.warrio.app.auth.stableFakeUserId
 import com.warrio.app.data.DigitalWarrantyStatus
 import com.warrio.app.data.FirebaseAccountDataRepository
+import com.warrio.app.data.FirebaseRetailerRepository
 import com.warrio.app.data.productForDisplay
 import com.warrio.app.ui.claim.ClaimSubmissionScreen
 import com.warrio.app.ui.claim.WarrantyClaimUiModel
@@ -56,6 +58,8 @@ import com.warrio.app.ui.document.DocumentAttachmentUiModel
 import com.warrio.app.ui.document.DocumentUploadScreen
 import com.warrio.app.ui.product.ManualProductRoute
 import com.warrio.app.ui.product.ManualProductViewModel
+import com.warrio.app.ui.retailer.RetailerDashboardScreen
+import com.warrio.app.ui.retailer.RetailerViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -75,6 +79,17 @@ fun WarrioApp(
     }
     var accountDataLoaded by remember { mutableStateOf(false) }
     var accountLoadRequest by remember { mutableIntStateOf(0) }
+    val retailer = remember(activeAccountId, accountLoadRequest, firebaseApp) {
+        val uid = activeAccountId
+        if (firebaseApp != null && firebaseAuth != null && uid != null) {
+            FirebaseRetailerRepository(FirebaseFunctions.getInstance(firebaseApp), firebaseAuth, uid)
+        } else null
+    }
+    val retailerAccess by key(retailer) {
+        produceState(RetailerAccess.Checking) {
+            retailerAccessStates(retailer, networkConnectivity(appContext)).collect { value = it }
+        }
+    }
     var notificationsAllowed by remember {
         mutableStateOf(
             Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
@@ -280,7 +295,26 @@ fun WarrioApp(
                     }
                 },
                 onSignOut = ::signOut,
+                onOpenRetailer = if (retailerAccess == RetailerAccess.Active) {
+                    { navController.navigate(WarrioDestination.RetailerDashboard.route) { launchSingleTop = true } }
+                } else null,
             )
+        }
+        composable(WarrioDestination.RetailerDashboard.route) {
+            when {
+                retailerAccess == RetailerAccess.Checking -> {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator()
+                    }
+                }
+                retailerAccess == RetailerAccess.Active && retailer != null -> {
+                    val model = viewModel<RetailerViewModel>(key = "retailer-$activeAccountId-$accountLoadRequest") {
+                        RetailerViewModel(retailer)
+                    }
+                    RetailerDashboardScreen(model, onBack = { navController.popBackStack() })
+                }
+                else -> LaunchedEffect(Unit) { navController.popBackStack() }
+            }
         }
         composable(WarrioDestination.Wallet.route) {
             val accountId = activeAccountId
@@ -629,6 +663,7 @@ sealed class WarrioDestination(val route: String) {
     data object Login : WarrioDestination("login")
     data object Register : WarrioDestination("register")
     data object Dashboard : WarrioDestination("dashboard")
+    data object RetailerDashboard : WarrioDestination("retailer-dashboard")
     data object Wallet : WarrioDestination("wallet")
     data object ReceiptScan : WarrioDestination("receipt-scan")
     data object ReceiptProductReview : WarrioDestination("receipt-product-review")

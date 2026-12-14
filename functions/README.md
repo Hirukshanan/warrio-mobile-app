@@ -1,8 +1,22 @@
 # Retailer warranty issuance
 
-`issueWarranty` is a Firebase callable function. An authorized retailer passes
-`customerId` and `productId` and receives a `warrantyId`. Use the `firestore.rules`
-file in the repository root with this function.
+The Android retailer dashboard uses three Firebase callable functions together
+with the repository's `firestore.rules`. Configure all three in the same project.
+
+1. `getRetailerAccess` returns only the signed-in user's active retailer flag.
+   The customer dashboard shows **Retailer dashboard** for active retailers.
+2. Enter the customer UID and product document ID supplied with the assignment.
+   **Review product** calls `reviewWarrantyProduct`. It checks authorization and
+   returns just the product fields shown on screen and a version string. An
+   existing issuance by the same assigned retailer returns its warranty ID.
+3. **Issue warranty** calls `issueWarranty` with `customerId`, `productId` and the
+   displayed `version`. The server rechecks authorization and rejects a changed
+   version even if an administrator refreshed the grant since preview. The
+   original two-ID API still checks the grant against the current product.
+   After a timeout, look up the product again to recover an existing issuance.
+
+Retailer access requires Firebase sign-in. Local demo accounts have no retailer
+permissions. The app cannot create roles or grants or browse customer records.
 
 ## Authorization
 
@@ -37,3 +51,10 @@ firebase emulators:exec --only firestore --project demo-warranty-issuance "npm -
 
 Tests use synthetic accounts and a local Firestore emulator. The handler tests
 pass synthetic authenticated requests to the callable handler.
+
+For an Android smoke test, use an emulator-connected build with Auth, Firestore
+and Functions pointing to the same local demo project. Prepare a synthetic
+customer, retailer, product and grant as described above. Check that the customer
+has no retailer entry, the retailer cannot preview an unassigned product and the
+assigned product can be reviewed and issued. Repeat the lookup and compare the
+warranty ID with **Product details** after signing back in as the customer.

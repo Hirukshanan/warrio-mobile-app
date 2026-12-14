@@ -29,6 +29,7 @@ fun DashboardScreen(
     onEnableNotifications: () -> Unit,
     onOpenWallet: () -> Unit,
     onSignOut: () -> Unit,
+    onOpenRetailer: (() -> Unit)? = null,
 ) {
     val upcomingExpiries = products.mapNotNull { product ->
         val daysLeft = warrantyDaysUntilExpiry(
@@ -66,6 +67,12 @@ fun DashboardScreen(
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+
+            if (onOpenRetailer != null) {
+                Button(onClick = onOpenRetailer, modifier = Modifier.fillMaxWidth()) {
+                    Text("Retailer dashboard")
+                }
+            }
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
