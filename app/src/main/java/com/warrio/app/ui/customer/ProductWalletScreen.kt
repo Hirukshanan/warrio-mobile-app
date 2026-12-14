@@ -17,6 +17,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.warrio.app.data.DigitalWarrantyStatus
+import com.warrio.app.data.productForDisplay
 import java.util.UUID
 
 data class WalletProductUiModel(
@@ -30,8 +32,9 @@ data class WalletProductUiModel(
 )
 
 @Composable
-fun ProductWalletScreen(
+internal fun ProductWalletScreen(
     products: List<WalletProductUiModel>,
+    warrantyStatuses: Map<String, DigitalWarrantyStatus>,
     onSelectTab: (CustomerTab) -> Unit,
     onScanReceipt: () -> Unit,
     onAddProduct: () -> Unit,
@@ -50,6 +53,7 @@ fun ProductWalletScreen(
         } else {
             WalletProductList(
                 products = products,
+                warrantyStatuses = warrantyStatuses,
                 modifier = Modifier.padding(innerPadding),
                 onAddProduct = onAddProduct,
                 onScanReceipt = onScanReceipt,
@@ -105,6 +109,7 @@ private fun EmptyWallet(
 @Composable
 private fun WalletProductList(
     products: List<WalletProductUiModel>,
+    warrantyStatuses: Map<String, DigitalWarrantyStatus>,
     modifier: Modifier,
     onAddProduct: () -> Unit,
     onScanReceipt: () -> Unit,
@@ -134,26 +139,28 @@ private fun WalletProductList(
             }
         }
         items(products) { product ->
+            val status = warrantyStatuses[product.id] ?: DigitalWarrantyStatus.Checking
+            val displayedProduct = status.productForDisplay(product) ?: product
             Card(
-                onClick = { onOpenProduct(product) },
+                onClick = { onOpenProduct(displayedProduct) },
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    Text(product.name, style = MaterialTheme.typography.titleLarge)
-                    Text(product.brand, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    if (product.modelNumber.isNotBlank()) {
-                        Text("Model: ${product.modelNumber}")
+                    Text(displayedProduct.name, style = MaterialTheme.typography.titleLarge)
+                    Text(displayedProduct.brand, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (displayedProduct.modelNumber.isNotBlank()) {
+                        Text("Model: ${displayedProduct.modelNumber}")
                     }
-                    if (product.serialNumber.isNotBlank()) {
-                        Text("Serial: ${product.serialNumber}")
+                    if (displayedProduct.serialNumber.isNotBlank()) {
+                        Text("Serial: ${displayedProduct.serialNumber}")
                     }
-                    Text("Purchased: ${product.purchaseDate}")
-                    Text("Warranty: ${product.warrantyMonths} months")
+                    Text("Purchased: ${displayedProduct.purchaseDate}")
+                    Text("Warranty: ${displayedProduct.warrantyMonths} months")
                     Text(
-                        text = "Customer added",
+                        text = walletWarrantyLabel(status),
                         color = MaterialTheme.colorScheme.primary,
                         style = MaterialTheme.typography.labelLarge,
                     )
@@ -167,4 +174,11 @@ private fun WalletProductList(
         }
         item { Spacer(modifier = Modifier.height(24.dp)) }
     }
+}
+
+internal fun walletWarrantyLabel(status: DigitalWarrantyStatus): String = when (status) {
+    DigitalWarrantyStatus.Checking -> "Checking warranty status"
+    DigitalWarrantyStatus.NotIssued -> "Customer added"
+    DigitalWarrantyStatus.Unavailable -> "Warranty status unavailable"
+    is DigitalWarrantyStatus.Verified -> "Retailer verified"
 }
