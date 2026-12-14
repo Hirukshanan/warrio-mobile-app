@@ -42,7 +42,6 @@ import com.warrio.app.auth.stableFakeUserId
 import com.warrio.app.data.DigitalWarrantyStatus
 import com.warrio.app.data.FirebaseAccountDataRepository
 import com.warrio.app.data.FirebaseRetailerRepository
-import com.warrio.app.data.RetailerRepository
 import com.warrio.app.data.productForDisplay
 import com.warrio.app.ui.claim.ClaimSubmissionScreen
 import com.warrio.app.ui.claim.WarrantyClaimUiModel
@@ -88,7 +87,7 @@ fun WarrioApp(
     }
     val retailerAccess by key(retailer) {
         produceState(RetailerAccess.Checking) {
-            value = resolveRetailerAccess(retailer)
+            retailerAccessStates(retailer, networkConnectivity(appContext)).collect { value = it }
         }
     }
     var notificationsAllowed by remember {
@@ -627,18 +626,6 @@ internal fun attachDocumentToProduct(
 ) {
     productDocuments[productId] = productDocuments[productId].orEmpty() + document
 }
-
-internal enum class RetailerAccess { Checking, Hidden, Active }
-
-internal suspend fun resolveRetailerAccess(retailer: RetailerRepository?): RetailerAccess =
-    try {
-        if (retailer?.hasAccess() == true) RetailerAccess.Active else RetailerAccess.Hidden
-    } catch (cancelled: CancellationException) {
-        throw cancelled
-    } catch (_: Exception) {
-        // A missing or unreachable function should leave the customer dashboard unchanged.
-        RetailerAccess.Hidden
-    }
 
 sealed class WarrioDestination(val route: String) {
     data object Login : WarrioDestination("login")

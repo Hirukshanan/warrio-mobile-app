@@ -5,10 +5,14 @@ import com.warrio.app.data.WarrantyLookup
 import com.warrio.app.data.WarrantyTarget
 import com.warrio.app.data.parseWarrantyLookup
 import com.warrio.app.ui.RetailerAccess
-import com.warrio.app.ui.resolveRetailerAccess
+import com.warrio.app.ui.retailerAccessStates
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -30,31 +34,61 @@ class RetailerViewModelTest {
 
     @Test
     fun onlyConfirmedRetailersGetDashboardAccess() = runBlocking {
-        assertEquals(RetailerAccess.Active, resolveRetailerAccess(repository))
+        val networks = flowOf(true, false, true)
+        assertEquals(listOf(RetailerAccess.Active), retailerAccessStates(repository, networks).toList())
         repository.accessCheck = { false }
-        assertEquals(RetailerAccess.Hidden, resolveRetailerAccess(repository))
-        assertEquals(RetailerAccess.Hidden, resolveRetailerAccess(null))
+        assertEquals(listOf(RetailerAccess.Hidden), retailerAccessStates(repository, networks).toList())
+        assertEquals(listOf(RetailerAccess.Hidden), retailerAccessStates(null, networks).toList())
     }
 
     @Test
     fun missingAccessFunctionKeepsRetailerControlsHidden() = runBlocking {
         repository.accessCheck = { error("getRetailerAccess is not deployed") }
-        assertEquals(RetailerAccess.Hidden, resolveRetailerAccess(repository))
+        val states = retailerAccessStates(repository, flowOf(true, true, false, true)).toList()
+        assertEquals(listOf(RetailerAccess.Hidden, RetailerAccess.Hidden), states)
     }
 
     @Test
-    fun failedAccessCheckHidesRetailerControlsUntilAccessIsConfirmed() = runBlocking {
+    fun reconnectRetriesFailedAccessInTheSameSession() = runBlocking {
+        var attempts = 0
+        repository.accessCheck = {
+            if (++attempts == 1) throw IOException("Offline")
+            true
+        }
+        val networks = flowOf(false, false, true, true, false, true)
+        val states = retailerAccessStates(repository, networks).toList()
+        assertEquals(listOf(RetailerAccess.Hidden, RetailerAccess.Active), states)
+        assertEquals(2, attempts)
+    }
+
+    @Test(timeout = 5000)
+    fun endingSessionCancelsPendingRetryBeforeAnotherAccountConnects() = runBlocking {
+        val networks = MutableSharedFlow<Boolean>(replay = 1)
+        networks.emit(false)
+        val failed = CompletableDeferred<Unit>()
+        val oldStates = mutableListOf<RetailerAccess>()
         repository.accessCheck = { throw IOException("Offline") }
-        assertEquals(RetailerAccess.Hidden, resolveRetailerAccess(repository))
+        val oldSession = launch {
+            retailerAccessStates(repository, networks).collect {
+                oldStates.add(it)
+                failed.complete(Unit)
+            }
+        }
+        failed.await()
+        oldSession.cancelAndJoin()
+        assertEquals(0, networks.subscriptionCount.value)
         repository.accessCheck = { true }
-        assertEquals(RetailerAccess.Active, resolveRetailerAccess(repository))
+        networks.emit(true)
+        val customer = FakeRetailer().apply { accessCheck = { false } }
+        assertEquals(listOf(RetailerAccess.Hidden), retailerAccessStates(customer, networks).toList())
+        assertEquals(listOf(RetailerAccess.Hidden), oldStates)
     }
 
     @Test
     fun cancelledAccessCheckPropagatesCancellation() {
         repository.accessCheck = { throw CancellationException() }
         assertThrows(CancellationException::class.java) {
-            runBlocking { resolveRetailerAccess(repository) }
+            runBlocking { retailerAccessStates(repository, flowOf(true)).toList() }
         }
     }
 
