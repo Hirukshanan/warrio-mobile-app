@@ -4,6 +4,10 @@ import com.warrio.app.data.RetailerRepository
 import com.warrio.app.data.WarrantyLookup
 import com.warrio.app.data.WarrantyTarget
 import com.warrio.app.data.parseWarrantyLookup
+import com.warrio.app.ui.RetailerAccess
+import com.warrio.app.ui.resolveRetailerAccess
+import java.io.IOException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -23,6 +27,36 @@ class RetailerViewModelTest {
     private val preview = parseWarrantyLookup(target.productId, fields) as WarrantyLookup.Review
     private val repository = FakeRetailer()
     private val model = RetailerViewModel(repository)
+
+    @Test
+    fun onlyConfirmedRetailersGetDashboardAccess() = runBlocking {
+        assertEquals(RetailerAccess.Active, resolveRetailerAccess(repository))
+        repository.accessCheck = { false }
+        assertEquals(RetailerAccess.Hidden, resolveRetailerAccess(repository))
+        assertEquals(RetailerAccess.Hidden, resolveRetailerAccess(null))
+    }
+
+    @Test
+    fun missingAccessFunctionKeepsRetailerControlsHidden() = runBlocking {
+        repository.accessCheck = { error("getRetailerAccess is not deployed") }
+        assertEquals(RetailerAccess.Hidden, resolveRetailerAccess(repository))
+    }
+
+    @Test
+    fun failedAccessCheckHidesRetailerControlsUntilAccessIsConfirmed() = runBlocking {
+        repository.accessCheck = { throw IOException("Offline") }
+        assertEquals(RetailerAccess.Hidden, resolveRetailerAccess(repository))
+        repository.accessCheck = { true }
+        assertEquals(RetailerAccess.Active, resolveRetailerAccess(repository))
+    }
+
+    @Test
+    fun cancelledAccessCheckPropagatesCancellation() {
+        repository.accessCheck = { throw CancellationException() }
+        assertThrows(CancellationException::class.java) {
+            runBlocking { resolveRetailerAccess(repository) }
+        }
+    }
 
     @Test
     fun incompleteOrInvalidDetailsCannotBeConfirmed() {
@@ -117,7 +151,9 @@ class RetailerViewModelTest {
         val started = CompletableDeferred<Unit>()
         var pending: CompletableDeferred<Unit>? = null
 
-        override suspend fun hasAccess() = true
+        var accessCheck: suspend () -> Boolean = { true }
+
+        override suspend fun hasAccess() = accessCheck()
 
         override suspend fun review(target: WarrantyTarget): WarrantyLookup {
             lookups.add(target)

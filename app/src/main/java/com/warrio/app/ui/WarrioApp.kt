@@ -42,6 +42,7 @@ import com.warrio.app.auth.stableFakeUserId
 import com.warrio.app.data.DigitalWarrantyStatus
 import com.warrio.app.data.FirebaseAccountDataRepository
 import com.warrio.app.data.FirebaseRetailerRepository
+import com.warrio.app.data.RetailerRepository
 import com.warrio.app.data.productForDisplay
 import com.warrio.app.ui.claim.ClaimSubmissionScreen
 import com.warrio.app.ui.claim.WarrantyClaimUiModel
@@ -85,16 +86,9 @@ fun WarrioApp(
             FirebaseRetailerRepository(FirebaseFunctions.getInstance(firebaseApp), firebaseAuth, uid)
         } else null
     }
-    var accessRequest by remember(retailer) { mutableIntStateOf(0) }
-    val retailerAccess by key(retailer, accessRequest) {
+    val retailerAccess by key(retailer) {
         produceState(RetailerAccess.Checking) {
-            value = try {
-                if (retailer?.hasAccess() == true) RetailerAccess.Active else RetailerAccess.Inactive
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                RetailerAccess.Unavailable
-            }
+            value = resolveRetailerAccess(retailer)
         }
     }
     var notificationsAllowed by remember {
@@ -304,9 +298,6 @@ fun WarrioApp(
                 onSignOut = ::signOut,
                 onOpenRetailer = if (retailerAccess == RetailerAccess.Active) {
                     { navController.navigate(WarrioDestination.RetailerDashboard.route) { launchSingleTop = true } }
-                } else null,
-                onRetryRetailerAccess = if (retailerAccess == RetailerAccess.Unavailable) {
-                    { accessRequest++ }
                 } else null,
             )
         }
@@ -637,7 +628,17 @@ internal fun attachDocumentToProduct(
     productDocuments[productId] = productDocuments[productId].orEmpty() + document
 }
 
-private enum class RetailerAccess { Checking, Inactive, Active, Unavailable }
+internal enum class RetailerAccess { Checking, Hidden, Active }
+
+internal suspend fun resolveRetailerAccess(retailer: RetailerRepository?): RetailerAccess =
+    try {
+        if (retailer?.hasAccess() == true) RetailerAccess.Active else RetailerAccess.Hidden
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        // A missing or unreachable function should leave the customer dashboard unchanged.
+        RetailerAccess.Hidden
+    }
 
 sealed class WarrioDestination(val route: String) {
     data object Login : WarrioDestination("login")

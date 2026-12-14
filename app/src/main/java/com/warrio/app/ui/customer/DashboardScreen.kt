@@ -30,7 +30,6 @@ fun DashboardScreen(
     onOpenWallet: () -> Unit,
     onSignOut: () -> Unit,
     onOpenRetailer: (() -> Unit)? = null,
-    onRetryRetailerAccess: (() -> Unit)? = null,
 ) {
     val upcomingExpiries = products.mapNotNull { product ->
         val daysLeft = warrantyDaysUntilExpiry(
@@ -72,10 +71,6 @@ fun DashboardScreen(
             if (onOpenRetailer != null) {
                 Button(onClick = onOpenRetailer, modifier = Modifier.fillMaxWidth()) {
                     Text("Retailer dashboard")
-                }
-            } else if (onRetryRetailerAccess != null) {
-                TextButton(onClick = onRetryRetailerAccess) {
-                    Text("Retailer access unavailable. Retry")
                 }
             }
 
