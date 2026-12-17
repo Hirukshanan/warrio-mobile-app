@@ -60,6 +60,15 @@ issuance, and apply `firestore.rules` before making issued records available to
 the app. Older clients can fail to sync when their device copy differs from an
 issued product. See [warranty issuance](functions/README.md) for local testing.
 
+## Warranty QR codes
+
+In **Product details → Digital warranty**, select **Show QR code** on a
+retailer-verified product. The app generates the code locally using the UUID
+issued by the warranty function. The payload is `warrio:warranty:v1:<uuid>`.
+It contains no customer, retailer or product details. The code identifies the
+warranty only. A future scanner must check authorization and warranty status
+on the server. Scanning and server lookup are outside this feature.
+
 ## Receipt text extraction
 
 Open the wallet, choose **Scan receipt**, select one image, then tap
