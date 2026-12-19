@@ -1,6 +1,7 @@
 package com.warrio.app.ui.retailer
 
 import android.content.Context
+import com.google.mlkit.common.MlKitException
 import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
@@ -36,10 +37,14 @@ internal suspend fun readWarrantyQr(scan: suspend () -> String?): WarrantyQrScan
         // Closing the scanner cancels its Task. Leaving the screen cancels the caller.
         currentCoroutineContext().ensureActive()
         return WarrantyQrScanResult.Cancelled
-    } catch (_: Exception) {
+    } catch (error: Exception) {
         currentCoroutineContext().ensureActive()
-        return WarrantyQrScanResult.Failed
+        return scannerErrorResult((error as? MlKitException)?.errorCode)
     }
     val match = raw?.let(warrantyPayload::matchEntire) ?: return WarrantyQrScanResult.Invalid
     return WarrantyQrScanResult.Scanned(match.groupValues[1])
 }
+
+internal fun scannerErrorResult(code: Int?): WarrantyQrScanResult =
+    if (code == MlKitException.CODE_SCANNER_CANCELLED) WarrantyQrScanResult.Cancelled
+    else WarrantyQrScanResult.Failed

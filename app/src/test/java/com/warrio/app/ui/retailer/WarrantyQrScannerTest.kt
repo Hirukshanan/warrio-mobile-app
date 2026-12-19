@@ -1,5 +1,6 @@
 package com.warrio.app.ui.retailer
 
+import com.google.mlkit.common.MlKitException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
@@ -48,6 +49,12 @@ class WarrantyQrScannerTest {
     fun distinguishesScannerDismissalFromFailure() = runBlocking {
         assertEquals(WarrantyQrScanResult.Cancelled, readWarrantyQr { throw CancellationException() })
         assertEquals(WarrantyQrScanResult.Failed, readWarrantyQr { error("Scanner unavailable") })
+    }
+
+    @Test
+    fun handlesScannerDismissalReportedAsAnMlKitError() {
+        assertEquals(WarrantyQrScanResult.Cancelled, scannerErrorResult(MlKitException.CODE_SCANNER_CANCELLED))
+        assertEquals(WarrantyQrScanResult.Failed, scannerErrorResult(MlKitException.UNAVAILABLE))
     }
 
     @Test
