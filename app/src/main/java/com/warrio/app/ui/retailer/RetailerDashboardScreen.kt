@@ -17,6 +17,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -31,6 +32,7 @@ import com.warrio.app.data.WarrantyLookup
 internal fun RetailerDashboardScreen(
     model: RetailerViewModel,
     onBack: () -> Unit,
+    onScanWarranty: () -> Unit,
 ) {
     val state = model.state
     val focus = LocalFocusManager.current
@@ -42,6 +44,11 @@ internal fun RetailerDashboardScreen(
         ) {
             TextButton(onClick = onBack) { Text("Back to dashboard") }
             Text("Retailer dashboard", style = MaterialTheme.typography.headlineMedium)
+            OutlinedButton(
+                onClick = onScanWarranty,
+                enabled = !state.loading,
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text("Scan warranty QR code") }
             when (val result = state.result) {
                 null -> {
                     Text("Find an assigned product", style = MaterialTheme.typography.titleLarge)
