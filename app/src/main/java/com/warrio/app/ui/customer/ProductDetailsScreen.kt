@@ -96,6 +96,7 @@ private fun ProductDetails(
             ProductDetailRow("Serial number", product.serialNumber.orNotProvided())
             ProductDetailRow("Purchase date", product.purchaseDate)
             ProductDetailRow("Warranty period", "${product.warrantyMonths} months")
+            warrantyExpiryLabel(product)?.let { Text(it) }
         }
     }
 

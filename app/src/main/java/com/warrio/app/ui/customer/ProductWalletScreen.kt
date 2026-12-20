@@ -159,6 +159,7 @@ private fun WalletProductList(
                     }
                     Text("Purchased: ${displayedProduct.purchaseDate}")
                     Text("Warranty: ${displayedProduct.warrantyMonths} months")
+                    warrantyExpiryLabel(displayedProduct)?.let { Text(it) }
                     Text(
                         text = walletWarrantyLabel(status),
                         color = MaterialTheme.colorScheme.primary,
