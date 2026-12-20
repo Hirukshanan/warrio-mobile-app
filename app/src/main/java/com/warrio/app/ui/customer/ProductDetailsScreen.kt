@@ -193,6 +193,7 @@ private fun ProductDetails(
                     Text("Retailer verified", color = MaterialTheme.colorScheme.primary)
                     ProductDetailRow("Warranty ID", warranty.warrantyId)
                     ProductDetailRow("Verified on", verifiedDate)
+                    WarrantyQrButton(warrantyStatus)
                 }
             }
         }
