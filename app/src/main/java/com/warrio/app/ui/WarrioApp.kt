@@ -42,6 +42,7 @@ import com.warrio.app.auth.stableFakeUserId
 import com.warrio.app.data.DigitalWarrantyStatus
 import com.warrio.app.data.FirebaseAccountDataRepository
 import com.warrio.app.data.FirebaseRetailerRepository
+import com.warrio.app.data.RetailerRepository
 import com.warrio.app.data.productForDisplay
 import com.warrio.app.ui.claim.ClaimSubmissionScreen
 import com.warrio.app.ui.claim.WarrantyClaimUiModel
@@ -60,6 +61,7 @@ import com.warrio.app.ui.product.ManualProductRoute
 import com.warrio.app.ui.product.ManualProductViewModel
 import com.warrio.app.ui.retailer.RetailerDashboardScreen
 import com.warrio.app.ui.retailer.RetailerViewModel
+import com.warrio.app.ui.retailer.WarrantyQrScanScreen
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -301,19 +303,24 @@ fun WarrioApp(
             )
         }
         composable(WarrioDestination.RetailerDashboard.route) {
-            when {
-                retailerAccess == RetailerAccess.Checking -> {
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator()
-                    }
+            RetailerRoute(retailerAccess, retailer, onBack = { navController.popBackStack() }) { repository ->
+                val model = viewModel<RetailerViewModel>(key = "retailer-$activeAccountId-$accountLoadRequest") {
+                    RetailerViewModel(repository)
                 }
-                retailerAccess == RetailerAccess.Active && retailer != null -> {
-                    val model = viewModel<RetailerViewModel>(key = "retailer-$activeAccountId-$accountLoadRequest") {
-                        RetailerViewModel(retailer)
-                    }
-                    RetailerDashboardScreen(model, onBack = { navController.popBackStack() })
+                RetailerDashboardScreen(
+                    model = model,
+                    onBack = { navController.popBackStack() },
+                    onScanWarranty = {
+                        navController.navigate(WarrioDestination.WarrantyQrScan.route) { launchSingleTop = true }
+                    },
+                )
+            }
+        }
+        composable(WarrioDestination.WarrantyQrScan.route) {
+            RetailerRoute(retailerAccess, retailer, onBack = { navController.popBackStack() }) {
+                key(activeAccountId, accountLoadRequest) {
+                    WarrantyQrScanScreen(onBack = { navController.popBackStack() })
                 }
-                else -> LaunchedEffect(Unit) { navController.popBackStack() }
             }
         }
         composable(WarrioDestination.Wallet.route) {
@@ -659,11 +666,28 @@ internal fun attachDocumentToProduct(
     productDocuments[productId] = productDocuments[productId].orEmpty() + document
 }
 
+@Composable
+private fun RetailerRoute(
+    access: RetailerAccess,
+    repository: RetailerRepository?,
+    onBack: () -> Unit,
+    content: @Composable (RetailerRepository) -> Unit,
+) {
+    when {
+        access == RetailerAccess.Checking -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator()
+        }
+        access == RetailerAccess.Active && repository != null -> content(repository)
+        else -> LaunchedEffect(Unit) { onBack() }
+    }
+}
+
 sealed class WarrioDestination(val route: String) {
     data object Login : WarrioDestination("login")
     data object Register : WarrioDestination("register")
     data object Dashboard : WarrioDestination("dashboard")
     data object RetailerDashboard : WarrioDestination("retailer-dashboard")
+    data object WarrantyQrScan : WarrioDestination("warranty-qr-scan")
     data object Wallet : WarrioDestination("wallet")
     data object ReceiptScan : WarrioDestination("receipt-scan")
     data object ReceiptProductReview : WarrioDestination("receipt-product-review")
