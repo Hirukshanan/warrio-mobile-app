@@ -8,9 +8,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -27,10 +27,12 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 
 internal class WarrantyQrScanState(
     private val scope: CoroutineScope,
+    private val verification: WarrantyVerificationViewModel,
     private val scan: suspend () -> WarrantyQrScanResult,
 ) {
     var scanning by mutableStateOf(false)
@@ -42,9 +44,13 @@ internal class WarrantyQrScanState(
         if (scanning) return
         scanning = true
         result = null
+        verification.reset()
         scope.launch {
             try {
-                result = scan()
+                val scanned = scan()
+                ensureActive()
+                result = scanned
+                if (scanned is WarrantyQrScanResult.Scanned) verification.verify(scanned.warrantyId)
             } finally {
                 scanning = false
             }
@@ -53,10 +59,14 @@ internal class WarrantyQrScanState(
 }
 
 @Composable
-internal fun WarrantyQrScanScreen(onBack: () -> Unit) {
+internal fun WarrantyQrScanScreen(model: WarrantyVerificationViewModel, onBack: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val state = remember(context, scope) { WarrantyQrScanState(scope) { scanWarrantyQr(context) } }
+    val state = remember(context, scope, model) {
+        WarrantyQrScanState(scope, model) { scanWarrantyQr(context) }
+    }
+    val verification = model.state
+    val retry = verification is VerificationState.Failure && verification.reason == VerificationError.RETRY
     Scaffold { padding ->
         Column(
             modifier = Modifier.fillMaxSize().padding(padding)
@@ -65,9 +75,11 @@ internal fun WarrantyQrScanScreen(onBack: () -> Unit) {
         ) {
             TextButton(onClick = onBack) { Text("Back to retailer dashboard") }
             Text("Scan warranty QR code", style = MaterialTheme.typography.headlineMedium)
-            Text("Ask the customer to open the warranty QR code in their product wallet.")
+            if (verification == VerificationState.Idle) {
+                Text("Ask the customer to open the warranty QR code in their product wallet.")
+            }
             Column(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
-                when (val result = state.result) {
+                when (state.result) {
                     null -> if (state.scanning) LinearProgressIndicator(Modifier.fillMaxWidth())
                     WarrantyQrScanResult.Cancelled -> Text("Scan cancelled.")
                     WarrantyQrScanResult.Invalid -> Text(
@@ -78,24 +90,26 @@ internal fun WarrantyQrScanScreen(onBack: () -> Unit) {
                         "Scan didn't finish. Try again. If this keeps happening, check your connection and Google Play services.",
                         color = MaterialTheme.colorScheme.error,
                     )
-                    is WarrantyQrScanResult.Scanned -> Card(Modifier.fillMaxWidth()) {
-                        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("Warranty ID", style = MaterialTheme.typography.titleMedium)
-                            Text(result.warrantyId)
-                            Text("This scan only reads the ID. Warranty coverage has not been verified.")
-                        }
+                    is WarrantyQrScanResult.Scanned -> if (verification == VerificationState.Idle) {
+                        Text("Verification was interrupted. Scan the code again.")
                     }
                 }
+                WarrantyVerificationResult(verification)
             }
-            Button(onClick = state::start, enabled = !state.scanning, modifier = Modifier.fillMaxWidth()) {
-                Text(
-                    when {
-                        state.scanning -> "Scanning…"
-                        state.result is WarrantyQrScanResult.Scanned -> "Scan another code"
-                        state.result == null -> "Open scanner"
-                        else -> "Try again"
-                    },
-                )
+            if (retry) {
+                Button(onClick = model::retry, modifier = Modifier.fillMaxWidth()) { Text("Retry verification") }
+                OutlinedButton(onClick = state::start, modifier = Modifier.fillMaxWidth()) { Text("Scan another code") }
+            } else {
+                Button(onClick = state::start, enabled = !state.scanning, modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        when {
+                            state.scanning -> "Scanning…"
+                            verification != VerificationState.Idle -> "Scan another code"
+                            state.result == null -> "Open scanner"
+                            else -> "Try again"
+                        },
+                    )
+                }
             }
         }
     }

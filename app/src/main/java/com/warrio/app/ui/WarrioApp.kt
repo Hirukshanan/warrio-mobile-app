@@ -62,6 +62,7 @@ import com.warrio.app.ui.product.ManualProductViewModel
 import com.warrio.app.ui.retailer.RetailerDashboardScreen
 import com.warrio.app.ui.retailer.RetailerViewModel
 import com.warrio.app.ui.retailer.WarrantyQrScanScreen
+import com.warrio.app.ui.retailer.WarrantyVerificationViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -317,9 +318,12 @@ fun WarrioApp(
             }
         }
         composable(WarrioDestination.WarrantyQrScan.route) {
-            RetailerRoute(retailerAccess, retailer, onBack = { navController.popBackStack() }) {
-                key(activeAccountId, accountLoadRequest) {
-                    WarrantyQrScanScreen(onBack = { navController.popBackStack() })
+            RetailerRoute(retailerAccess, retailer, onBack = { navController.popBackStack() }) { repository ->
+                val model = viewModel<WarrantyVerificationViewModel>(
+                    key = "verification-$activeAccountId-$accountLoadRequest",
+                ) { WarrantyVerificationViewModel(repository) }
+                key(model) {
+                    WarrantyQrScanScreen(model, onBack = { navController.popBackStack() })
                 }
             }
         }

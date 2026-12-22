@@ -42,8 +42,8 @@ client edits or deletes that would change what the warranty covers.
 ## Verify a scanned warranty
 
 The server exposes a separate callable, `verifyWarranty({ warrantyId })`.
-Pass only the lowercase UUIDv4 extracted from the Warrio QR code. The Android
-scanner currently displays the ID without calling this endpoint.
+The Android retailer scanner passes only the lowercase UUIDv4 extracted from
+the Warrio QR code. A retry checks the same ID against the server again.
 
 The caller must be signed in, active in `retailers`, the original issuer, and
 still assigned via the product's issuance grant. Removing or reassigning that
