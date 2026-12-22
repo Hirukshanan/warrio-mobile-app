@@ -139,6 +139,20 @@ fun DashboardScreen(
     }
 }
 
+internal fun warrantyExpiryLabel(
+    product: WalletProductUiModel,
+    todayMillis: Long = System.currentTimeMillis(),
+): String? {
+    if (product.warrantyMonths <= 0) return null
+    val daysLeft = warrantyDaysUntilExpiry(product.purchaseDate, product.warrantyMonths, todayMillis)
+        ?: return null
+    return when {
+        daysLeft < 0 -> "Warranty expired"
+        daysLeft == 0L -> "Warranty expires today"
+        else -> null
+    }
+}
+
 internal fun warrantyDaysUntilExpiry(
     purchaseDate: String,
     warrantyMonths: Int,

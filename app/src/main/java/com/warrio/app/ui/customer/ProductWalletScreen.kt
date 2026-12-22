@@ -115,6 +115,7 @@ private fun WalletProductList(
     onScanReceipt: () -> Unit,
     onOpenProduct: (WalletProductUiModel) -> Unit,
 ) {
+    val todayMillis = rememberCurrentDayMillis()
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
@@ -159,6 +160,7 @@ private fun WalletProductList(
                     }
                     Text("Purchased: ${displayedProduct.purchaseDate}")
                     Text("Warranty: ${displayedProduct.warrantyMonths} months")
+                    warrantyExpiryLabel(displayedProduct, todayMillis)?.let { Text(it) }
                     Text(
                         text = walletWarrantyLabel(status),
                         color = MaterialTheme.colorScheme.primary,
