@@ -19,6 +19,7 @@ internal interface RetailerRepository {
     suspend fun hasAccess(): Boolean
     suspend fun review(target: WarrantyTarget): WarrantyLookup
     suspend fun issue(target: WarrantyTarget, version: String): String
+    suspend fun verifyWarranty(warrantyId: String): WarrantyVerification
 }
 
 internal class FirebaseRetailerRepository(
@@ -34,6 +35,9 @@ internal class FirebaseRetailerRepository(
     override suspend fun issue(target: WarrantyTarget, version: String): String =
         call("issueWarranty", target.parameters() + ("version" to version)).requiredText("warrantyId")
 
+    override suspend fun verifyWarranty(warrantyId: String) =
+        requestWarrantyVerification(warrantyId, ::call)
+
     private suspend fun call(name: String, data: Map<String, String> = emptyMap()): Map<*, *> {
         check(auth.currentUser?.uid == accountId)
         val result = functions.getHttpsCallable(name).call(data).awaitResult()
@@ -42,7 +46,7 @@ internal class FirebaseRetailerRepository(
     }
 }
 
-private fun Map<*, *>.requiredText(field: String) =
+internal fun Map<*, *>.requiredText(field: String) =
     (get(field) as? String)?.takeIf { it.isNotBlank() } ?: error("Incomplete warranty response")
 
 internal fun parseWarrantyLookup(productId: String, data: Map<*, *>): WarrantyLookup {

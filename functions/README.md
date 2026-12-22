@@ -1,4 +1,4 @@
-# Retailer warranty issuance
+# Retailer warranty issuance and verification
 
 The Android retailer dashboard uses three Firebase callable functions together
 with the repository's `firestore.rules`. Configure all three in the same project.
@@ -38,6 +38,33 @@ at `users/{customerId}/warranties/{productId}`. Retries by the assigned retailer
 return the existing ID. Only the customer can read that warranty from the client.
 Firestore allows the app to sync identical data for an issued product and prevents
 client edits or deletes that would change what the warranty covers.
+
+## Verify a scanned warranty
+
+The server exposes a separate callable, `verifyWarranty({ warrantyId })`.
+The Android retailer scanner passes only the lowercase UUIDv4 extracted from
+the Warrio QR code. A retry checks the same ID against the server again.
+
+The caller must be signed in, active in `retailers`, the original issuer, and
+still assigned via the product's issuance grant. Removing or reassigning that
+grant also ends verification access. The transaction checks the role, looks up
+the unique warranty, and reads the matching grant and product. No backfill of
+previously issued warranties is needed.
+
+The response contains `warrantyId`, `name`, `brand`, `purchaseDate`,
+`warrantyMonths`, `expiryDate` and `status` (`ACTIVE` or `EXPIRED`).
+Coverage includes the expiry date in Asia/Colombo. Adding calendar months
+clamps the day to the last day of a shorter month. A copied QR can identify
+a record but does not establish ownership or approve a claim.
+
+Missing authentication, malformed IDs and inactive roles return
+`unauthenticated`, `invalid-argument` and `permission-denied` respectively.
+Unknown, ambiguous and out-of-scope warranties return the same `not-found`
+error. Invalid coverage details return `failed-precondition`.
+
+Before enabling the callable, deploy the `warranties.warrantyId` collection
+group index from `firestore.indexes.json` and wait until it is ready.
+The local emulator tests do not validate production index readiness.
 
 ## Local verification
 

@@ -13,7 +13,7 @@ process.env.GCLOUD_PROJECT = projectId;
 process.env.GOOGLE_CLOUD_PROJECT = projectId;
 process.env.FIREBASE_CONFIG = JSON.stringify({ projectId });
 
-const { getRetailerAccess, reviewWarrantyProduct, issueWarranty } = require("../index");
+const { getRetailerAccess, reviewWarrantyProduct, issueWarranty, verifyWarranty } = require("../index");
 const db = getFirestore();
 const customerId = "customer-a";
 const retailerId = "retailer-a";
@@ -73,6 +73,80 @@ function reviewAs(uid, productId) {
     data: { customerId, productId },
   });
 }
+
+function verifyAs(uid, warrantyId, extra = {}) {
+  return verifyWarranty.run({ auth: uid ? { uid } : undefined, data: { warrantyId, ...extra } });
+}
+
+test("verification requires authentication, an active retailer and a canonical scanned ID", async () => {
+  const id = "12345678-abcd-4abc-8def-123456789abc";
+  await assert.rejects(verifyAs(undefined, id), { code: "unauthenticated" });
+  for (const value of [null, undefined, 1, [id], id.toUpperCase(), " " + id, id + "\n",
+    id.replace("-4abc", "-1abc"), id.replace("-8def", "-7def"), "warrio:warranty:v1:" + id]) {
+    await assert.rejects(verifyAs(retailerId, value), { code: "invalid-argument" });
+  }
+  for (const uid of [customerId, "inactive-retailer", "ordinary-user"]) {
+    await assert.rejects(verifyAs(uid, id, { retailerId }), { code: "permission-denied" });
+  }
+});
+
+test("the issuer can verify an existing warranty using only the ID and receives limited fields", async () => {
+  const { product, grant } = await reviewProduct("verify-issued");
+  await product.update({ purchaseDate: "2020-02-29", serialNumber: "private", notes: "private" });
+  await grant.update({ productUpdatedAt: (await product.get()).updateTime });
+  const { warrantyId } = await issueAs(retailerId, product.id);
+  const result = await verifyAs(retailerId, warrantyId, {
+    customerId: "different", productId: "different", warrantyMonths: 120, status: "ACTIVE",
+  });
+  assert.deepEqual(result, {
+    warrantyId, name: productData.name, brand: productData.brand, purchaseDate: "2020-02-29",
+    warrantyMonths: 12, expiryDate: "2021-02-28", status: "EXPIRED",
+  });
+  assert.deepEqual(await verifyAs(retailerId, warrantyId), result);
+});
+
+test("active coverage is returned only while the issuer remains enabled", async () => {
+  const issuer = db.collection("retailers").doc("temporary-issuer");
+  await issuer.set({ active: true });
+  const { product, grant } = await reviewProduct("verify-active", issuer.id);
+  const purchaseDate = new Date().toISOString().slice(0, 10);
+  await product.update({ purchaseDate });
+  await grant.update({ productUpdatedAt: (await product.get()).updateTime });
+  const { warrantyId } = await issueAs(issuer.id, product.id);
+  assert.equal((await verifyAs(issuer.id, warrantyId)).status, "ACTIVE");
+  await issuer.update({ active: false });
+  await assert.rejects(verifyAs(issuer.id, warrantyId), { code: "permission-denied" });
+});
+
+test("verification hides unknown, other retailers' and revoked warranties alike", async () => {
+  const { product, grant } = await reviewProduct("verify-access");
+  const { warrantyId } = await issueAs(retailerId, product.id);
+  const hidden = { code: "not-found", message: "Warranty unavailable." };
+  await assert.rejects(verifyAs(retailerId, "12345678-abcd-4abc-8def-123456789abc"), hidden);
+  await assert.rejects(verifyAs(otherRetailerId, warrantyId, { retailerId }), hidden);
+  await grant.update({ retailerId: otherRetailerId });
+  await assert.rejects(verifyAs(otherRetailerId, warrantyId), hidden);
+  await assert.rejects(verifyAs(retailerId, warrantyId), hidden);
+  await grant.delete();
+  await assert.rejects(verifyAs(retailerId, warrantyId), hidden);
+});
+
+test("ambiguous, malformed and orphaned warranty records cannot verify", async () => {
+  const { product } = await reviewProduct("verify-records");
+  const { warrantyId } = await issueAs(retailerId, product.id);
+  const record = customer.collection("warranties").doc(product.id);
+  const duplicate = customer.collection("warranties").doc("duplicate");
+  await duplicate.set((await record.get()).data());
+  await assert.rejects(verifyAs(retailerId, warrantyId), { code: "not-found" });
+  await duplicate.delete();
+  await product.update({ purchaseDate: "2025-02-29" });
+  await assert.rejects(verifyAs(retailerId, warrantyId), { code: "failed-precondition" });
+  await product.delete();
+  await assert.rejects(verifyAs(retailerId, warrantyId), { code: "not-found" });
+  await product.set(productData);
+  await record.update({ verifiedAt: "not a timestamp" });
+  await assert.rejects(verifyAs(retailerId, warrantyId), { code: "not-found" });
+});
 
 test("dashboard access reports only the caller's active role", async () => {
   await assert.rejects(getRetailerAccess.run({}), { code: "unauthenticated" });

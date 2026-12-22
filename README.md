@@ -66,8 +66,12 @@ In **Product details → Digital warranty**, select **Show QR code** on a
 retailer-verified product. The app generates the code locally using the UUID
 issued by the warranty function. The payload is `warrio:warranty:v1:<uuid>`.
 It contains no customer, retailer or product details. The code identifies the
-warranty only. A future scanner must check authorization and warranty status
-on the server. Scanning and server lookup are outside this feature.
+warranty only. In **Retailer dashboard → Scan warranty QR code**, opening
+the scanner and reading a valid code starts an authorized server lookup.
+Only a successful response shows active or expired coverage and product details.
+**Retry verification** repeats a failed network request without scanning again.
+**Scan another code** clears the previous result, even if the new scan is cancelled.
+See [verification access and index setup](functions/README.md#verify-a-scanned-warranty).
 
 ## Receipt text extraction
 

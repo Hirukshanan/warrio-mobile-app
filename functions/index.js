@@ -2,6 +2,7 @@ const { randomUUID } = require("node:crypto");
 const { initializeApp } = require("firebase-admin/app");
 const { FieldValue, getFirestore, Timestamp } = require("firebase-admin/firestore");
 const { HttpsError, onCall } = require("firebase-functions/v2/https");
+const { verifyWarranty } = require("./verify-warranty");
 
 initializeApp();
 
@@ -20,6 +21,8 @@ exports.getRetailerAccess = onCall(async (request) => {
 
 exports.reviewWarrantyProduct = onCall((request) => warrantyTransaction(request, "review"));
 exports.issueWarranty = onCall((request) => warrantyTransaction(request, "issue"));
+exports.verifyWarranty = onCall((request) =>
+  verifyWarranty(getFirestore(), authenticatedUid(request), request.data?.warrantyId));
 
 async function warrantyTransaction(request, action) {
   const retailerId = authenticatedUid(request);
