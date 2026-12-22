@@ -73,6 +73,7 @@ private fun ProductDetails(
     onAddDocument: () -> Unit,
     onStartClaim: () -> Unit,
 ) {
+    val todayMillis = rememberCurrentDayMillis()
     Text(
         text = product.name,
         style = MaterialTheme.typography.headlineMedium,
@@ -96,7 +97,7 @@ private fun ProductDetails(
             ProductDetailRow("Serial number", product.serialNumber.orNotProvided())
             ProductDetailRow("Purchase date", product.purchaseDate)
             ProductDetailRow("Warranty period", "${product.warrantyMonths} months")
-            warrantyExpiryLabel(product)?.let { Text(it) }
+            warrantyExpiryLabel(product, todayMillis)?.let { Text(it) }
         }
     }
 
