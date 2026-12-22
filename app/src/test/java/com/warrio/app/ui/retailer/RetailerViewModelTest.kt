@@ -189,6 +189,8 @@ class RetailerViewModelTest {
 
         override suspend fun hasAccess() = accessCheck()
 
+        override suspend fun verifyWarranty(warrantyId: String): Nothing = error("Unexpected verification")
+
         override suspend fun review(target: WarrantyTarget): WarrantyLookup {
             lookups.add(target)
             return result
