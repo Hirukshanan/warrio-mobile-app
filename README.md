@@ -41,8 +41,8 @@ a retailer or service provider.
 4. Download the app's `google-services.json` into `app/google-services.json`.
    This file is ignored by Git and must be shared with each developer through
    the group's approved private channel.
-5. Sync Gradle and run the app. Without this file Firebase sign-in and cloud
-   synchronization are unavailable; existing device records are left untouched.
+5. Sync Gradle and run the app. Without this file the normal debug and release
+   builds leave Firebase sign-in and cloud synchronization unavailable.
 
 The client stores data at `users/{Firebase UID}/products/{productId}` and
 `users/{Firebase UID}/claims/{claimId}`. The versioned rules enforce account
@@ -59,6 +59,59 @@ as one rollout. Update customer clients to the new sync behavior before enabling
 issuance, and apply `firestore.rules` before making issued records available to
 the app. Older clients can fail to sync when their device copy differs from an
 issued product. See [warranty issuance](functions/README.md) for local testing.
+
+## Local Firebase build
+
+For Android Emulator development, select the **emulatorDebug** build variant
+in Android Studio. It installs **Warrio (Local)** as `com.warrio.app.emulator`
+with separate account data and does not need the team's `google-services.json`.
+Use synthetic data only.
+
+Install the [Functions prerequisites](functions/README.md#local-verification).
+The local setup was tested with Firebase CLI 15.0.0 and JDK 21.
+Start the suite from the repository root:
+
+```sh
+firebase emulators:start --only auth,firestore,functions --project demo-warranty-issuance
+```
+
+Run the app on an Android Virtual Device, or install it from another terminal
+with `./gradlew :app:installEmulatorDebug` (`.\gradlew.bat :app:installEmulatorDebug`
+on Windows). The emulator reaches the host at `10.0.2.2` on ports 9099 (Auth),
+8080 (Firestore) and 5001 (Functions). Keep these ports in sync with
+`firebase.json`. This variant has no cloud fallback. Use the regular **debug**
+variant for a physical phone or the team project.
+
+To add a synthetic customer, retailer, product and issuance assignment, run this
+in a second PowerShell terminal with the emulators running:
+
+```powershell
+$env:WARRIO_FIXTURE_PASSWORD = Read-Host "Choose a test-only password" -MaskInput
+npm --prefix functions run seed:emulators
+Remove-Item Env:WARRIO_FIXTURE_PASSWORD
+```
+
+Sign in as `customer@example.test` to see the demo washer in the wallet. Sign in
+as `retailer@example.test` with the same test password and enter customer UID
+`demo-customer` and product ID `demo-washer` in the retailer dashboard. Review
+and issue the warranty through the app. Rerunning the script updates the fixture
+passwords and restores the retailer role and assignment while preserving the
+product and any issued warranty.
+
+### Repeatable warranty smoke test
+
+Run this from the repository root with the emulator ports free:
+
+```sh
+firebase emulators:exec --only auth,firestore,functions --project demo-warranty-issuance "npm --prefix functions run smoke:emulators"
+```
+
+Each run starts a fresh emulator session and generates a temporary sign-in
+password. The test checks both accounts, retailer access, review and issuance,
+the customer's Firestore warranty read, authorized verification and customer
+denial. It exercises the Firebase APIs. To check camera and UI behaviour, use
+the local Android build to issue a warranty, open **Show QR code** as the
+customer, then scan it from the retailer dashboard and compare the warranty ID.
 
 ## Warranty QR codes
 
