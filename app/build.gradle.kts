@@ -6,6 +6,10 @@ plugins {
 // Firebase config is supplied by the project team and intentionally not checked in.
 if (file("google-services.json").exists()) {
     apply(plugin = "com.google.gms.google-services")
+    // The isolated emulator package has no client in the team Firebase project.
+    tasks.matching { it.name == "processEmulatorDebugGoogleServices" }.configureEach {
+        enabled = false
+    }
 }
 
 android {
@@ -23,6 +27,11 @@ android {
     }
 
     buildTypes {
+        create("emulatorDebug") {
+            initWith(getByName("debug"))
+            applicationIdSuffix = ".emulator"
+            matchingFallbacks += "debug"
+        }
         release {
             isMinifyEnabled = false
             proguardFiles(

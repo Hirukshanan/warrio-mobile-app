@@ -6,6 +6,8 @@
     "node": ">=24.12.0 <25"
   },
   "scripts": {
+    "seed:emulators": "node scripts/seed-emulators.js",
+    "smoke:emulators": "node scripts/smoke-emulators.js",
     "test": "node --test"
   },
   "dependencies": {
