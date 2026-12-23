@@ -21,6 +21,12 @@ cloud verification; it is not a claim that every scenario below has passed.
 Tests of validators and state do not replace navigation, accessibility, picker,
 Firebase or camera checks on a device.
 
+Product selection and attached-document metadata are held by an activity-scoped
+`CustomerSessionViewModel`. They survive configuration changes such as rotation
+and clear on sign-out or account activation. They are not written to disk and
+do not survive process death. A file selected in the picker but not yet attached
+may still need to be selected again after rotation.
+
 ## Final device acceptance checklist
 
 Record commit, device/API, test date and pass/fail evidence. Use synthetic products
@@ -45,6 +51,10 @@ the evidence. Keep pending items unchecked until they are actually exercised.
       with unknown size or a read failure and confirm a clear error.
 - [ ] On a small display, landscape orientation and large font size, scroll the
       document screen to reach Attach to product and its session-only notice.
+- [ ] Open product details and rotate portrait → landscape → portrait: the same
+      product remains available. Attach a document and repeat; it remains on
+      that product only. Repeat rotation on Add document before choosing a file
+      and confirm the target product is retained.
 - [ ] Submit a claim and verify it appears only on that product. Exactly 1,000
       description characters are accepted; 1,000 followed by a space and more
       text shows a length error without silently truncating the input.
@@ -64,6 +74,10 @@ the evidence. Keep pending items unchecked until they are actually exercised.
 Earlier user screenshots demonstrated wallet/detail navigation and the expired
 and expires-today labels. They do not prove the midnight transition, current
 dashboard behavior or the full checklist on this branch.
+Later screenshots confirmed landscape document scrolling, selection of a 98 KB
+PNG and its display after attachment. They also exposed product-selection loss
+on rotation, addressed by the retained session state above. Cross-product
+separation must be checked while the attachment is still present on its owner.
 
 ## Remaining shared dependencies
 
@@ -87,10 +101,13 @@ depends on these integration and acceptance items.
 ## Reproduce automated checks
 
 Validation for `feature/ilmam-customer-handoff`, based on main `982205d`:
-105 unit tests passed with no failures or skips; lint completed with 0 errors
-and 21 warnings in unchanged files; the debug APK built successfully. No Android
-device was connected during this validation, so the device checklist remains
-pending. The two added tests cover reminder window boundaries and date refresh.
+109 unit tests passed with no failures or skips; lint completed with 0 errors
+and 21 warnings in unchanged files; the debug APK built successfully. The updated
+APK was installed on the Pixel 10 Pro XL API 37 emulator. Charger details survived
+portrait-to-landscape rotation; returning to portrait produced a black emulator
+display, so the round-trip and attachment-rotation device checks remain pending.
+Tests cover reminder boundaries/date refresh and retained customer-session state,
+including account-change and sign-out cleanup.
 
 From the repository root on Windows:
 
