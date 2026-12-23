@@ -31,13 +31,8 @@ fun DashboardScreen(
     onSignOut: () -> Unit,
     onOpenRetailer: (() -> Unit)? = null,
 ) {
-    val upcomingExpiries = products.mapNotNull { product ->
-        val daysLeft = warrantyDaysUntilExpiry(
-            purchaseDate = product.purchaseDate,
-            warrantyMonths = product.warrantyMonths,
-        )
-        if (daysLeft != null && daysLeft in 0L..30L) product to daysLeft else null
-    }.sortedBy { it.second }
+    val todayMillis = rememberCurrentDayMillis()
+    val upcomingExpiries = upcomingWarrantyExpiries(products, todayMillis)
     CustomerScaffold(
         selectedTab = CustomerTab.DASHBOARD,
         onSelectTab = { selectedTab ->
@@ -85,7 +80,7 @@ fun DashboardScreen(
                 )
                 DashboardSummaryCard(
                     value = upcomingExpiries.size.toString(),
-                    label = "Warranties",
+                    label = "Expiring within 30 days",
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -104,7 +99,7 @@ fun DashboardScreen(
                     } else {
                         upcomingExpiries.forEach { (product, daysLeft) ->
                             Text(
-                                text = "${product.name} — expires in $daysLeft ${if (daysLeft == 1L) "day" else "days"}",
+                                text = "${product.name} — ${warrantyReminderLabel(daysLeft)}",
                                 style = MaterialTheme.typography.bodyMedium,
                             )
                         }
@@ -137,6 +132,21 @@ fun DashboardScreen(
             }
         }
     }
+}
+
+internal fun upcomingWarrantyExpiries(
+    products: List<WalletProductUiModel>,
+    todayMillis: Long,
+): List<Pair<WalletProductUiModel, Long>> = products.mapNotNull { product ->
+    if (product.warrantyMonths <= 0) return@mapNotNull null
+    val daysLeft = warrantyDaysUntilExpiry(product.purchaseDate, product.warrantyMonths, todayMillis)
+    if (daysLeft != null && daysLeft in 0L..30L) product to daysLeft else null
+}.sortedBy { it.second }
+
+internal fun warrantyReminderLabel(daysLeft: Long): String = when (daysLeft) {
+    0L -> "expires today"
+    1L -> "expires in 1 day"
+    else -> "expires in $daysLeft days"
 }
 
 internal fun warrantyExpiryLabel(

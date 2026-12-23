@@ -118,6 +118,9 @@ the device checks above are still required.
 
 ## Local setup
 
+For customer-feature ownership, remaining integrations and final device checks,
+see the [customer experience handoff](docs/customer-handoff.md).
+
 1. Install Android Studio and Android SDK Platform 37.
 2. Open this repository in Android Studio.
 3. Allow Gradle sync to complete.
