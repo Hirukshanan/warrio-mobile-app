@@ -77,7 +77,10 @@ dashboard behavior or the full checklist on this branch.
 Later screenshots confirmed landscape document scrolling, selection of a 98 KB
 PNG and its display after attachment. They also exposed product-selection loss
 on rotation, addressed by the retained session state above. Cross-product
-separation must be checked while the attachment is still present on its owner.
+separation was subsequently confirmed by user screenshots: Charger retained
+`details-login-current.png` (102.5 KB) across landscape/portrait rotation while
+Earbuds had no attachments in either orientation. Charger details also remained
+available throughout the rotation sequence after the emulator cold boot.
 
 ## Remaining shared dependencies
 
@@ -103,9 +106,16 @@ depends on these integration and acceptance items.
 Validation for `feature/ilmam-customer-handoff`, based on main `982205d`:
 109 unit tests passed with no failures or skips; lint completed with 0 errors
 and 21 warnings in unchanged files; the debug APK built successfully. The updated
-APK was installed on the Pixel 10 Pro XL API 37 emulator. Charger details survived
-portrait-to-landscape rotation; returning to portrait produced a black emulator
-display, so the round-trip and attachment-rotation device checks remain pending.
+APK was installed on the Pixel 10 Pro XL API 37 emulator. After recovery from an
+Android System UI hang, the user confirmed product-details and attached-document
+retention through portrait/landscape rotation and cross-product separation.
+The dashboard resume check also passed: with the emulator date set to December
+21, 2026, Charger's December 21, 2025 purchase plus 12 months contributed one
+upcoming expiry. Restoring automatic time to December 23 and resuming Home
+changed that count to zero. Automatic time was restored and verified enabled.
+A live midnight transition was not exercised; the regression tests cover date
+advancement and observable state invalidation. Other unchecked acceptance items
+remain pending and are not implied by these results.
 Tests cover reminder boundaries/date refresh and retained customer-session state,
 including account-change and sign-out cleanup.
 
