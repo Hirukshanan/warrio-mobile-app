@@ -82,6 +82,22 @@ on Windows). The emulator reaches the host at `10.0.2.2` on ports 9099 (Auth),
 `firebase.json`. This variant has no cloud fallback. Use the regular **debug**
 variant for a physical phone or the team project.
 
+To add a synthetic customer, retailer, product and issuance assignment, run this
+in a second PowerShell terminal with the emulators running:
+
+```powershell
+$env:WARRIO_FIXTURE_PASSWORD = Read-Host "Choose a test-only password" -MaskInput
+npm --prefix functions run seed:emulators
+Remove-Item Env:WARRIO_FIXTURE_PASSWORD
+```
+
+Sign in as `customer@example.test` to see the demo washer in the wallet. Sign in
+as `retailer@example.test` with the same test password and enter customer UID
+`demo-customer` and product ID `demo-washer` in the retailer dashboard. Review
+and issue the warranty through the app. Rerunning the script updates the fixture
+passwords and restores the retailer role and assignment while preserving the
+product and any issued warranty.
+
 ## Warranty QR codes
 
 In **Product details → Digital warranty**, select **Show QR code** on a

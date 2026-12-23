@@ -6,6 +6,7 @@
     "node": ">=24.12.0 <25"
   },
   "scripts": {
+    "seed:emulators": "node scripts/seed-emulators.js",
     "test": "node --test"
   },
   "dependencies": {
