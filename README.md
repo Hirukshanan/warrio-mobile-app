@@ -98,6 +98,21 @@ and issue the warranty through the app. Rerunning the script updates the fixture
 passwords and restores the retailer role and assignment while preserving the
 product and any issued warranty.
 
+### Repeatable warranty smoke test
+
+Run this from the repository root with the emulator ports free:
+
+```sh
+firebase emulators:exec --only auth,firestore,functions --project demo-warranty-issuance "npm --prefix functions run smoke:emulators"
+```
+
+Each run starts a fresh emulator session and generates a temporary sign-in
+password. The test checks both accounts, retailer access, review and issuance,
+the customer's Firestore warranty read, authorized verification and customer
+denial. It exercises the Firebase APIs. To check camera and UI behaviour, use
+the local Android build to issue a warranty, open **Show QR code** as the
+customer, then scan it from the retailer dashboard and compare the warranty ID.
+
 ## Warranty QR codes
 
 In **Product details → Digital warranty**, select **Show QR code** on a
