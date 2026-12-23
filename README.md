@@ -41,8 +41,8 @@ a retailer or service provider.
 4. Download the app's `google-services.json` into `app/google-services.json`.
    This file is ignored by Git and must be shared with each developer through
    the group's approved private channel.
-5. Sync Gradle and run the app. Without this file Firebase sign-in and cloud
-   synchronization are unavailable; existing device records are left untouched.
+5. Sync Gradle and run the app. Without this file the normal debug and release
+   builds leave Firebase sign-in and cloud synchronization unavailable.
 
 The client stores data at `users/{Firebase UID}/products/{productId}` and
 `users/{Firebase UID}/claims/{claimId}`. The versioned rules enforce account
@@ -59,6 +59,28 @@ as one rollout. Update customer clients to the new sync behavior before enabling
 issuance, and apply `firestore.rules` before making issued records available to
 the app. Older clients can fail to sync when their device copy differs from an
 issued product. See [warranty issuance](functions/README.md) for local testing.
+
+## Local Firebase build
+
+For Android Emulator development, select the **emulatorDebug** build variant
+in Android Studio. It installs **Warrio (Local)** as `com.warrio.app.emulator`
+with separate account data and does not need the team's `google-services.json`.
+Use synthetic data only.
+
+Install the [Functions prerequisites](functions/README.md#local-verification).
+The local setup was tested with Firebase CLI 15.0.0 and JDK 21.
+Start the suite from the repository root:
+
+```sh
+firebase emulators:start --only auth,firestore,functions --project demo-warranty-issuance
+```
+
+Run the app on an Android Virtual Device, or install it from another terminal
+with `./gradlew :app:installEmulatorDebug` (`.\gradlew.bat :app:installEmulatorDebug`
+on Windows). The emulator reaches the host at `10.0.2.2` on ports 9099 (Auth),
+8080 (Firestore) and 5001 (Functions). Keep these ports in sync with
+`firebase.json`. This variant has no cloud fallback. Use the regular **debug**
+variant for a physical phone or the team project.
 
 ## Warranty QR codes
 
