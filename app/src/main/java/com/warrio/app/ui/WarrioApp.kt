@@ -100,13 +100,13 @@ fun WarrioApp(
         )
     }
     val walletProducts = remember { mutableStateListOf<WalletProductUiModel>() }
-    val productDocuments = remember {
-        mutableStateMapOf<String, List<DocumentAttachmentUiModel>>()
-    }
+    val customerSession: CustomerSessionViewModel = viewModel()
+    customerSession.bindAccount(activeAccountId)
+    val productDocuments = customerSession.productDocuments
     val productClaims = remember {
         mutableStateMapOf<String, List<WarrantyClaimUiModel>>()
     }
-    var selectedProduct by remember { mutableStateOf<WalletProductUiModel?>(null) }
+    var selectedProduct by customerSession.selectedProduct
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
@@ -220,9 +220,8 @@ fun WarrioApp(
         accountDataLoaded = false
         accountLoadRequest += 1
         activeAccountId = session.userId
-        selectedProduct = null
+        customerSession.resetForAccount(session.userId)
         walletProducts.clear()
-        productDocuments.clear()
         productClaims.clear()
     }
 
@@ -242,9 +241,8 @@ fun WarrioApp(
         firebaseAuth?.signOut()
         activeAccountId = null
         accountDataLoaded = false
-        selectedProduct = null
+        customerSession.resetForAccount(null)
         walletProducts.clear()
-        productDocuments.clear()
         productClaims.clear()
         navController.openLogin()
     }
